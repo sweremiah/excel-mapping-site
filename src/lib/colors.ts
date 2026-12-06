@@ -1,0 +1,106 @@
+export interface RuleColor {
+  readonly name: string;
+  readonly hex: string;
+  readonly headerBg: string;
+  readonly headerBorder: string;
+  readonly dataBg: string;
+  readonly dataBorder: string;
+  readonly badgeBg: string;
+  readonly badgeText: string;
+  readonly dotClass: string;
+}
+
+export const RULE_COLORS: readonly RuleColor[] = [
+  {
+    name: "indigo",
+    hex: "#4f46e5",
+    headerBg: "rgba(79, 70, 229, 0.22)",
+    headerBorder: "#4f46e5",
+    dataBg: "rgba(79, 70, 229, 0.08)",
+    dataBorder: "rgba(79, 70, 229, 0.45)",
+    badgeBg: "#4f46e5",
+    badgeText: "#ffffff",
+    dotClass: "bg-indigo-600",
+  },
+  {
+    name: "emerald",
+    hex: "#059669",
+    headerBg: "rgba(5, 150, 105, 0.22)",
+    headerBorder: "#059669",
+    dataBg: "rgba(5, 150, 105, 0.09)",
+    dataBorder: "rgba(5, 150, 105, 0.45)",
+    badgeBg: "#059669",
+    badgeText: "#ffffff",
+    dotClass: "bg-emerald-600",
+  },
+  {
+    name: "amber",
+    hex: "#d97706",
+    headerBg: "rgba(217, 119, 6, 0.22)",
+    headerBorder: "#d97706",
+    dataBg: "rgba(217, 119, 6, 0.09)",
+    dataBorder: "rgba(217, 119, 6, 0.45)",
+    badgeBg: "#d97706",
+    badgeText: "#ffffff",
+    dotClass: "bg-amber-600",
+  },
+  {
+    name: "rose",
+    hex: "#e11d48",
+    headerBg: "rgba(225, 29, 72, 0.20)",
+    headerBorder: "#e11d48",
+    dataBg: "rgba(225, 29, 72, 0.08)",
+    dataBorder: "rgba(225, 29, 72, 0.45)",
+    badgeBg: "#e11d48",
+    badgeText: "#ffffff",
+    dotClass: "bg-rose-600",
+  },
+  {
+    name: "cyan",
+    hex: "#0891b2",
+    headerBg: "rgba(8, 145, 178, 0.22)",
+    headerBorder: "#0891b2",
+    dataBg: "rgba(8, 145, 178, 0.09)",
+    dataBorder: "rgba(8, 145, 178, 0.45)",
+    badgeBg: "#0891b2",
+    badgeText: "#ffffff",
+    dotClass: "bg-cyan-600",
+  },
+  {
+    name: "violet",
+    hex: "#7c3aed",
+    headerBg: "rgba(124, 58, 237, 0.20)",
+    headerBorder: "#7c3aed",
+    dataBg: "rgba(124, 58, 237, 0.08)",
+    dataBorder: "rgba(124, 58, 237, 0.45)",
+    badgeBg: "#7c3aed",
+    badgeText: "#ffffff",
+    dotClass: "bg-violet-600",
+  },
+  {
+    name: "orange",
+    hex: "#ea580c",
+    headerBg: "rgba(234, 88, 12, 0.20)",
+    headerBorder: "#ea580c",
+    dataBg: "rgba(234, 88, 12, 0.08)",
+    dataBorder: "rgba(234, 88, 12, 0.45)",
+    badgeBg: "#ea580c",
+    badgeText: "#ffffff",
+    dotClass: "bg-orange-600",
+  },
+  {
+    name: "teal",
+    hex: "#0d9488",
+    headerBg: "rgba(13, 148, 136, 0.22)",
+    headerBorder: "#0d9488",
+    dataBg: "rgba(13, 148, 136, 0.09)",
+    dataBorder: "rgba(13, 148, 136, 0.45)",
+    badgeBg: "#0d9488",
+    badgeText: "#ffffff",
+    dotClass: "bg-teal-600",
+  },
+];
+
+export function getRuleColor(index: number): RuleColor {
+  return RULE_COLORS[index % RULE_COLORS.length]!;
+}
