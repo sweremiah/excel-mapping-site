@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import type {
   ExtractResult,
   MappingConfig,
@@ -8,6 +8,7 @@ import type {
   ValueMode,
 } from "excel-mapping";
 import { AlertCircle, Check, CheckCircle2, Copy, FileJson, Play } from "lucide-react";
+import { useClipboard } from "@/lib/useClipboard";
 import { ExtractedView } from "./ExtractedView";
 
 export interface ExtractionSettings {
@@ -39,14 +40,15 @@ export function InspectorPanel({
   onFocusRuleByKey,
 }: InspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<"preview" | "config">("preview");
-  const [copiedJson, setCopiedJson] = useState(false);
+  const { copied: copiedJson, copy } = useClipboard();
 
-  const formattedConfig = JSON.stringify(config, null, 2);
+  const formattedConfig = useMemo(
+    () => (activeTab === "config" ? JSON.stringify(config, null, 2) : ""),
+    [activeTab, config],
+  );
 
   const handleCopyConfig = () => {
-    navigator.clipboard.writeText(formattedConfig);
-    setCopiedJson(true);
-    window.setTimeout(() => setCopiedJson(false), 1800);
+    void copy(formattedConfig || JSON.stringify(config, null, 2));
   };
 
   return (

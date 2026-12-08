@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { ExtractResult, Warning } from "excel-mapping";
 import { AlertTriangle, Check, Code2, Copy, Table2 } from "lucide-react";
+import { useClipboard } from "@/lib/useClipboard";
 
 interface ExtractedViewProps {
   readonly result: ExtractResult | null;
@@ -16,13 +17,11 @@ export function ExtractedView({
   onFocusRuleByKey,
 }: ExtractedViewProps) {
   const [viewMode, setViewMode] = useState<"structured" | "json">("structured");
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useClipboard();
 
   const handleCopyData = () => {
     if (!result) return;
-    navigator.clipboard.writeText(JSON.stringify(result.fields, null, 2));
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    void copy(JSON.stringify(result.fields, null, 2));
   };
 
   if (errorMessage) {
@@ -156,41 +155,63 @@ export function ExtractedView({
                         Empty array []
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full border-collapse text-left text-[11px]">
-                          <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/50 text-slate-600">
-                              {Object.keys(value[0] as Record<string, unknown>).map((col) => (
-                                <th
-                                  key={col}
-                                  className="px-2 py-1.5 font-semibold whitespace-nowrap"
-                                >
-                                  {col}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {(value as Record<string, unknown>[]).map((row, rIdx) => (
-                              <tr key={rIdx} className="hover:bg-slate-50/70">
-                                {Object.values(row).map((cellVal, cIdx) => (
-                                  <td
-                                    key={cIdx}
-                                    className="max-w-[160px] truncate px-2 py-1 font-mono text-slate-700"
-                                    title={String(cellVal ?? "")}
-                                  >
-                                    {cellVal === null || cellVal === undefined ? (
-                                      <span className="italic text-slate-300">null</span>
-                                    ) : (
-                                      String(cellVal)
-                                    )}
-                                  </td>
+                      (() => {
+                        const records = value as Record<string, unknown>[];
+                        const columns: string[] = [];
+                        const seen = new Set<string>();
+                        for (const rec of records) {
+                          if (rec && typeof rec === "object") {
+                            for (const col of Object.keys(rec)) {
+                              if (!seen.has(col)) {
+                                seen.add(col);
+                                columns.push(col);
+                              }
+                            }
+                          }
+                        }
+
+                        return (
+                          <div className="overflow-x-auto">
+                            <table className="w-full border-collapse text-left text-[11px]">
+                              <thead>
+                                <tr className="border-b border-slate-200 bg-slate-50/50 text-slate-600">
+                                  {columns.map((col) => (
+                                    <th
+                                      key={col}
+                                      className="px-2 py-1.5 font-semibold whitespace-nowrap"
+                                    >
+                                      {col}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {records.map((row, rIdx) => (
+                                  <tr key={rIdx} className="hover:bg-slate-50/70">
+                                    {columns.map((col) => {
+                                      const cellVal =
+                                        row && typeof row === "object" ? row[col] : undefined;
+                                      return (
+                                        <td
+                                          key={col}
+                                          className="max-w-[160px] truncate px-2 py-1 font-mono text-slate-700"
+                                          title={String(cellVal ?? "")}
+                                        >
+                                          {cellVal === null || cellVal === undefined ? (
+                                            <span className="italic text-slate-300">null</span>
+                                          ) : (
+                                            String(cellVal)
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
                                 ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })()
                     )
                   ) : (
                     <div className="px-2.5 py-2 font-mono text-xs text-slate-900">

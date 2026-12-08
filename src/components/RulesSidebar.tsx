@@ -71,13 +71,15 @@ export function RulesSidebar({
               const isSelected = idx === selectedRuleIndex;
               const ruleIssues = issuesByRuleIndex.get(idx) ?? [];
               const headerRef =
-                rule.header.start === rule.header.end
-                  ? rule.header.start
-                  : `${rule.header.start}:${rule.header.end}`;
+                rule.header === null
+                  ? `${rule.rangeType === "bottom" ? "Bottom" : "Top"}: "${String(rule.rangeValue ?? "")}"`
+                  : rule.header.start === rule.header.end
+                    ? rule.header.start
+                    : `${rule.header.start}:${rule.header.end}`;
 
               return (
                 <div
-                  key={`${rule.key}-${idx}`}
+                  key={idx}
                   onClick={() => onSelectRule(isSelected ? null : idx)}
                   onMouseEnter={() => onHoverRule(idx)}
                   onMouseLeave={() => onHoverRule(null)}

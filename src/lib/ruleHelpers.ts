@@ -6,6 +6,7 @@ import {
   parseCellAddress,
   suggestKey,
   type CellAddress,
+  type ContinuousRangeType,
   type Direction,
   type Grid,
   type HeaderRange,
@@ -37,7 +38,10 @@ export function makeUniqueKey(
 /**
  * Reads the trimmed text of each cell in header.start..header.end in reading order.
  */
-export function captureExpectedHeaders(grid: Grid, header: HeaderRange): string[] {
+export function captureExpectedHeaders(grid: Grid, header: HeaderRange | null): string[] {
+  if (!header) {
+    return [];
+  }
   const start = parseCellAddress(header.start);
   const end = parseCellAddress(header.end);
   if (!start || !end) {
@@ -213,6 +217,7 @@ export function moveRuleHeader(
   deltaCol: number,
 ): MappingRule {
   if (deltaRow === 0 && deltaCol === 0) return rule;
+  if (rule.header === null) return rule;
   const start = parseCellAddress(rule.header.start);
   const end = parseCellAddress(rule.header.end);
   if (!start || !end) return rule;
@@ -242,27 +247,51 @@ export function moveRuleHeader(
 }
 
 /**
- * Ensures dependent fields (rangeType, rangeValue, header.end) remain spec-valid after edits.
+ * Ensures dependent fields (rangeType, rangeValue, header.end, direction) remain spec-valid after edits.
  */
 export function normalizeRule(rule: MappingRule): MappingRule {
   const next: MappingRule = { ...rule };
 
   if (next.occurrence === "single") {
+    const isSearchMode = next.rangeType === "top" || next.rangeType === "bottom";
+    const expectedHeaderText =
+      next.expectedHeaderText && next.expectedHeaderText.length > 1
+        ? [next.expectedHeaderText[0]!]
+        : next.expectedHeaderText;
+
+    if (isSearchMode) {
+      return {
+        ...next,
+        header: null,
+        rangeType: next.rangeType,
+        rangeValue: typeof next.rangeValue === "string" ? next.rangeValue : "",
+        columns: null,
+        expectedHeaderText,
+      };
+    }
+
+    const fixedStart = next.header?.start || "A1";
     return {
       ...next,
-      header: { start: next.header.start, end: next.header.start },
+      header: { start: fixedStart, end: fixedStart },
       rangeType: null,
       rangeValue: null,
-      expectedHeaderText:
-        next.expectedHeaderText && next.expectedHeaderText.length > 1
-          ? [next.expectedHeaderText[0]!]
-          : next.expectedHeaderText,
+      columns: null,
+      expectedHeaderText,
     };
   }
 
   // occurrence === "continuous"
-  const rangeType: RangeType = next.rangeType ?? "untilBlank";
+  const direction: Direction = next.direction === "above" ? "below" : next.direction;
+  const rangeType: ContinuousRangeType =
+    next.rangeType === "cellRange" ||
+    next.rangeType === "limiter" ||
+    next.rangeType === "untilValue" ||
+    next.rangeType === "untilBlank"
+      ? next.rangeType
+      : "untilBlank";
   let rangeValue = next.rangeValue;
+  let header: HeaderRange = next.header ?? { start: "A1", end: "A1" };
 
   if (rangeType === "untilBlank") {
     rangeValue = null;
@@ -275,13 +304,13 @@ export function normalizeRule(rule: MappingRule): MappingRule {
       rangeValue = "Total";
     }
   } else if (rangeType === "cellRange") {
-    const startAddr = parseCellAddress(next.header.start);
-    if (next.direction === "below") {
+    const startAddr = parseCellAddress(header.start);
+    if (direction === "below") {
       const minRow = startAddr ? startAddr.row + 2 : 10; // 1-based row > header row
       if (typeof rangeValue !== "number" || !Number.isInteger(rangeValue) || rangeValue < minRow) {
         rangeValue = minRow + 4;
       }
-    } else if (next.direction === "right") {
+    } else if (direction === "right") {
       const currentCol = typeof rangeValue === "string" ? colLettersToIndex(rangeValue) : null;
       const isValidRight = currentCol !== null && (!startAddr || currentCol > startAddr.col);
       if (!isValidRight) {
@@ -310,19 +339,18 @@ export function normalizeRule(rule: MappingRule): MappingRule {
   }
 
   // Keep header orientation and expectedHeaderText consistent when switching direction in continuous mode
-  const startAddr = parseCellAddress(next.header.start);
-  const endAddr = parseCellAddress(next.header.end);
-  let header = next.header;
+  const startAddr = parseCellAddress(header.start);
+  const endAddr = parseCellAddress(header.end);
   let headerCollapsed = false;
   if (startAddr && endAddr) {
-    if (next.direction === "below" && startAddr.row !== endAddr.row) {
-      header = { start: next.header.start, end: next.header.start };
+    if (direction === "below" && startAddr.row !== endAddr.row) {
+      header = { start: header.start, end: header.start };
       headerCollapsed = true;
     } else if (
-      (next.direction === "right" || next.direction === "left") &&
+      (direction === "right" || direction === "left") &&
       startAddr.col !== endAddr.col
     ) {
-      header = { start: next.header.start, end: next.header.start };
+      header = { start: header.start, end: header.start };
       headerCollapsed = true;
     }
   }
@@ -334,6 +362,7 @@ export function normalizeRule(rule: MappingRule): MappingRule {
 
   return {
     ...next,
+    direction,
     header,
     rangeType,
     rangeValue,

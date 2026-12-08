@@ -14,6 +14,8 @@ import {
   EyeOff,
   GripHorizontal,
   MousePointerClick,
+  PanelLeft,
+  PanelRight,
   Plus,
   Redo2,
   Undo2,
@@ -39,6 +41,10 @@ interface SpreadsheetGridProps {
   readonly hoveredRuleIndex: number | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  readonly leftSidebarOpen: boolean;
+  readonly rightSidebarOpen: boolean;
+  readonly onToggleLeftSidebar: () => void;
+  readonly onToggleRightSidebar: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onDeselectRule: () => void;
@@ -71,6 +77,10 @@ export function SpreadsheetGrid({
   hoveredRuleIndex,
   canUndo,
   canRedo,
+  leftSidebarOpen,
+  rightSidebarOpen,
+  onToggleLeftSidebar,
+  onToggleRightSidebar,
   onUndo,
   onRedo,
   onDeselectRule,
@@ -93,6 +103,14 @@ export function SpreadsheetGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
+  });
+
+  const colVirtualizer = useVirtualizer({
+    horizontal: true,
+    count: displayColCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => COL_WIDTH,
+    overscan: 6,
   });
 
   // Compute clamped move preview when dragging the selected rule's header
@@ -192,6 +210,49 @@ export function SpreadsheetGrid({
     });
   }, [overlays, selectedRuleIndex, hoveredRuleIndex]);
 
+  // Precompute O(1) cell -> overlay lookup map when overlays or focus change
+  const overlayCellMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { headerMatch: RuleOverlay | null; isHeaderOrigin: boolean; dataMatch: RuleOverlay | null }
+    >();
+    const maxCellsPerRange = 50000;
+
+    for (const overlay of prioritizedOverlays) {
+      for (const hr of overlay.resolved.header) {
+        const count = (hr.end.row - hr.start.row + 1) * (hr.end.col - hr.start.col + 1);
+        if (count > maxCellsPerRange) continue;
+        for (let r = hr.start.row; r <= hr.end.row; r += 1) {
+          for (let c = hr.start.col; c <= hr.end.col; c += 1) {
+            const key = `${r}:${c}`;
+            const prev = map.get(key);
+            map.set(key, {
+              headerMatch: overlay,
+              isHeaderOrigin: hr.start.row === r && hr.start.col === c,
+              dataMatch: prev?.dataMatch ?? null,
+            });
+          }
+        }
+      }
+      for (const dr of overlay.resolved.data) {
+        const count = (dr.end.row - dr.start.row + 1) * (dr.end.col - dr.start.col + 1);
+        if (count > maxCellsPerRange) continue;
+        for (let r = dr.start.row; r <= dr.end.row; r += 1) {
+          for (let c = dr.start.col; c <= dr.end.col; c += 1) {
+            const key = `${r}:${c}`;
+            const prev = map.get(key);
+            map.set(key, {
+              headerMatch: prev?.headerMatch ?? null,
+              isHeaderOrigin: prev?.isHeaderOrigin ?? false,
+              dataMatch: overlay,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [prioritizedOverlays]);
+
   const hoveredCellInfo = useMemo(() => {
     if (!hoveredCell) return null;
     const ref = formatA1Ref(hoveredCell);
@@ -236,17 +297,28 @@ export function SpreadsheetGrid({
     return hoveredCellInfo?.ref ?? "—";
   }, [movePreview, snappedPreview, pendingRangeLabel, hoveredCellInfo]);
 
-  const totalWidth = ROW_GUTTER_WIDTH + displayColCount * COL_WIDTH;
-  const colIndices = useMemo(
-    () => Array.from({ length: displayColCount }, (_, i) => i),
-    [displayColCount],
-  );
+  const totalWidth = ROW_GUTTER_WIDTH + colVirtualizer.getTotalSize();
+  const virtualCols = colVirtualizer.getVirtualItems();
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
       {/* Formula-bar / Interaction Status Strip */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs">
         <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleLeftSidebar}
+            title={leftSidebarOpen ? "Hide Rules sidebar" : "Show Rules sidebar"}
+            aria-label={leftSidebarOpen ? "Hide Rules sidebar" : "Show Rules sidebar"}
+            aria-pressed={leftSidebarOpen}
+            className={`inline-flex items-center justify-center rounded border p-1 transition ${
+              leftSidebarOpen
+                ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+            }`}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
           <span className="inline-flex min-w-[56px] items-center justify-center rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
             {activeAddressLabel}
           </span>
@@ -318,9 +390,26 @@ export function SpreadsheetGrid({
           ) : (
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <MousePointerClick className="h-3.5 w-3.5 text-slate-400" />
-              <span>Select a rule to edit, or click cells + &ldquo;Add Rule&rdquo;</span>
+              <span className="hidden sm:inline">
+                Select a rule to edit, or click cells + &ldquo;Add Rule&rdquo;
+              </span>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleRightSidebar}
+            title={rightSidebarOpen ? "Hide Inspector panel" : "Show Inspector panel"}
+            aria-label={rightSidebarOpen ? "Hide Inspector panel" : "Show Inspector panel"}
+            aria-pressed={rightSidebarOpen}
+            className={`inline-flex items-center justify-center rounded border p-1 transition ${
+              rightSidebarOpen
+                ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+            }`}
+          >
+            <PanelRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
@@ -340,7 +429,7 @@ export function SpreadsheetGrid({
         >
           {/* Sticky Column Header Row */}
           <div
-            className="sticky top-0 z-30 flex border-b border-slate-300 bg-slate-100 text-[11px] font-semibold text-slate-600"
+            className="sticky top-0 z-30 border-b border-slate-300 bg-slate-100 text-[11px] font-semibold text-slate-600"
             style={{ height: ROW_HEIGHT, width: totalWidth }}
           >
             <div
@@ -349,7 +438,8 @@ export function SpreadsheetGrid({
             >
               A1
             </div>
-            {colIndices.map((col) => {
+            {virtualCols.map((virtualCol) => {
+              const col = virtualCol.index;
               const isInPreview =
                 activePreviewRange &&
                 col >= activePreviewRange.start.col &&
@@ -357,10 +447,14 @@ export function SpreadsheetGrid({
               return (
                 <div
                   key={col}
-                  className={`flex shrink-0 items-center justify-center border-r border-slate-200 font-mono ${
+                  className={`absolute top-0 flex items-center justify-center border-r border-slate-200 font-mono ${
                     isInPreview ? "bg-indigo-100 text-indigo-700" : ""
                   }`}
-                  style={{ width: COL_WIDTH, height: ROW_HEIGHT }}
+                  style={{
+                    left: ROW_GUTTER_WIDTH + virtualCol.start,
+                    width: COL_WIDTH,
+                    height: ROW_HEIGHT,
+                  }}
                 >
                   {indexToColLetters(col)}
                 </div>
@@ -401,31 +495,19 @@ export function SpreadsheetGrid({
                   {isHidden && <EyeOff className="h-2.5 w-2.5 text-slate-400" />}
                 </div>
 
-                {/* Row Cells */}
-                {colIndices.map((col) => {
+                {/* Row Cells (Horizontally Virtualized) */}
+                {virtualCols.map((virtualCol) => {
+                  const col = virtualCol.index;
                   const merge = grid.getMergeAt(row, col);
                   const isMergeOrigin =
                     merge !== null && merge.start.row === row && merge.start.col === col;
                   const isMergeCovered = merge !== null && !isMergeOrigin;
 
-                  // Find highest-priority matching overlay for this cell
-                  let headerMatch: RuleOverlay | null = null;
-                  let isHeaderOrigin = false;
-                  let dataMatch: RuleOverlay | null = null;
-
-                  for (const overlay of prioritizedOverlays) {
-                    for (const hr of overlay.resolved.header) {
-                      if (rangeContains(hr, row, col)) {
-                        headerMatch = overlay;
-                        isHeaderOrigin = hr.start.row === row && hr.start.col === col;
-                      }
-                    }
-                    for (const dr of overlay.resolved.data) {
-                      if (rangeContains(dr, row, col)) {
-                        dataMatch = overlay;
-                      }
-                    }
-                  }
+                  // O(1) lookup of highest-priority matching overlay for this cell
+                  const cellOverlay = overlayCellMap.get(`${row}:${col}`);
+                  const headerMatch = cellOverlay?.headerMatch ?? null;
+                  const isHeaderOrigin = cellOverlay?.isHeaderOrigin ?? false;
+                  const dataMatch = cellOverlay?.dataMatch ?? null;
 
                   const isInsideSelectedHeader =
                     selectedRuleHeaderRange !== null &&
@@ -477,12 +559,13 @@ export function SpreadsheetGrid({
                           onFocusRule(activeOverlay.ruleIndex);
                         }
                       }}
-                      className={`relative shrink-0 border-r border-b border-slate-200/90 px-2 text-[12px] leading-[28px] transition-colors ${
+                      className={`absolute top-0 border-r border-b border-slate-200/90 px-2 text-[12px] leading-[28px] transition-colors ${
                         isMergeOrigin ? "z-10 bg-white font-semibold text-slate-800" : "text-slate-700"
                       } ${
                         isInsideSelectedHeader && dragMode !== "move" ? "cursor-grab" : ""
                       }`}
                       style={{
+                        left: ROW_GUTTER_WIDTH + virtualCol.start,
                         width: COL_WIDTH,
                         height: ROW_HEIGHT,
                         backgroundColor: cellBg,

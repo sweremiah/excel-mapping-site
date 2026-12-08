@@ -37,6 +37,8 @@ import {
   moveRuleHeader,
 } from "@/lib/ruleHelpers";
 import { createSampleWorkbooks } from "@/lib/samples";
+import { useClipboard } from "@/lib/useClipboard";
+import { useRulesHistory } from "@/lib/useRulesHistory";
 import { DraftsModal } from "./DraftsModal";
 import { ImportConfigModal } from "./ImportConfigModal";
 import { InspectorPanel, type ExtractionSettings } from "./InspectorPanel";
@@ -57,49 +59,26 @@ export function MapperStudio() {
   );
   const [sheetOverride, setSheetOverride] = useState<string | number | null>(null);
 
-  const [rules, setRules] = useState<MappingRule[]>([...initialSample.starterConfig.mappings]);
-  const [selectedRuleIndex, setSelectedRuleIndex] = useState<number | null>(0);
+  const {
+    rules,
+    selectedRuleIndex,
+    canUndo,
+    canRedo,
+    commit: commitRulesChange,
+    replaceAll: replaceAllRules,
+    selectRule: setSelectedRuleIndex,
+    undo: handleUndo,
+    redo: handleRedo,
+  } = useRulesHistory([...initialSample.starterConfig.mappings], 0);
+
   const [hoveredRuleIndex, setHoveredRuleIndex] = useState<number | null>(null);
   const [pendingSelection, setPendingSelection] = useState<{
     anchor: CellAddress;
     focus: CellAddress;
   } | null>(null);
-
-  // Undo / Redo history stack for mapping rules
-  const [undoStack, setUndoStack] = useState<
-    Array<{ rules: MappingRule[]; selectedRuleIndex: number | null }>
-  >([]);
-  const [redoStack, setRedoStack] = useState<
-    Array<{ rules: MappingRule[]; selectedRuleIndex: number | null }>
-  >([]);
-
-  const commitRulesChange = useCallback(
-    (nextRules: MappingRule[], nextSelectedIndex: number | null) => {
-      setUndoStack((prev) => [...prev.slice(-49), { rules, selectedRuleIndex }]);
-      setRedoStack([]);
-      setRules(nextRules);
-      setSelectedRuleIndex(nextSelectedIndex);
-    },
-    [rules, selectedRuleIndex],
-  );
-
-  const handleUndo = useCallback(() => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1]!;
-    setUndoStack((prev) => prev.slice(0, -1));
-    setRedoStack((prev) => [...prev, { rules, selectedRuleIndex }]);
-    setRules(previous.rules);
-    setSelectedRuleIndex(previous.selectedRuleIndex);
-  }, [undoStack, rules, selectedRuleIndex]);
-
-  const handleRedo = useCallback(() => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1]!;
-    setRedoStack((prev) => prev.slice(0, -1));
-    setUndoStack((prev) => [...prev, { rules, selectedRuleIndex }]);
-    setRules(next.rules);
-    setSelectedRuleIndex(next.selectedRuleIndex);
-  }, [redoStack, rules, selectedRuleIndex]);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const { copied: copiedConfig, copy: copyToClipboard } = useClipboard();
 
   const [settings, setSettings] = useState<ExtractionSettings>({
     valueMode: "formatted",
@@ -147,16 +126,17 @@ export function MapperStudio() {
     setDrafts(listNamedDrafts());
     const saved = loadAutosaveConfig();
     if (saved) {
-      setRules([...saved.mappings]);
+      replaceAllRules([...saved.mappings], saved.mappings.length > 0 ? 0 : null);
       applySheetSelector(saved.sheet, initialSample.workbook.sheets);
-      setSelectedRuleIndex(saved.mappings.length > 0 ? 0 : null);
     }
     setHasHydratedDrafts(true);
-  }, [applySheetSelector, initialSample.workbook.sheets]);
+  }, [applySheetSelector, initialSample.workbook.sheets, replaceAllRules]);
 
   // Keyboard shortcuts: Escape deselects rule, Ctrl/Cmd+Z undoes, Ctrl+Y / Cmd+Shift+Z redoes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (importModalOpen || draftsModalOpen) return;
+
       const target = e.target as HTMLElement | null;
       const isEditingInput =
         target !== null &&
@@ -183,7 +163,7 @@ export function MapperStudio() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, setSelectedRuleIndex, importModalOpen, draftsModalOpen]);
 
   // Active Grid from workbook
   const grid = useMemo(() => {
@@ -262,7 +242,7 @@ export function MapperStudio() {
   const selectedRuleHeaderRange: CellRange | null = useMemo(() => {
     if (selectedRuleIndex === null || selectedRuleIndex >= rules.length) return null;
     const rule = rules[selectedRuleIndex];
-    if (!rule) return null;
+    if (!rule || rule.header === null) return null;
     const start = parseCellAddress(rule.header.start);
     const end = parseCellAddress(rule.header.end);
     if (!start || !end) return null;
@@ -352,24 +332,32 @@ export function MapperStudio() {
       setSheetSelectorMode("name");
       setSheetOverride(null);
       setPendingSelection(null);
-      commitRulesChange(
+      replaceAllRules(
         [...found.starterConfig.mappings],
         found.starterConfig.mappings.length > 0 ? 0 : null,
       );
     },
-    [samples, commitRulesChange],
+    [samples, replaceAllRules],
   );
 
-  // Grid click/drag handler: updates selected rule when one is active; otherwise selects cells passively without creating a rule
+  // Grid click/drag handler: updates selected rule when one is active (unless it uses Top/Bottom search); otherwise selects cells passively
   const handleSelectRange = useCallback(
     (anchor: CellAddress, focus: CellAddress) => {
       if (selectedRuleIndex !== null && selectedRuleIndex < rules.length) {
-        const nextRules = rules.map((r, idx) =>
-          idx === selectedRuleIndex ? applySelectionToRule(r, grid, anchor, focus) : r,
-        );
-        commitRulesChange(nextRules, selectedRuleIndex);
-        setPendingSelection(null);
-        return;
+        const activeRule = rules[selectedRuleIndex];
+        const isSearchMode =
+          activeRule !== undefined &&
+          activeRule.occurrence === "single" &&
+          (activeRule.rangeType === "top" || activeRule.rangeType === "bottom");
+
+        if (!isSearchMode) {
+          const nextRules = rules.map((r, idx) =>
+            idx === selectedRuleIndex ? applySelectionToRule(r, grid, anchor, focus) : r,
+          );
+          commitRulesChange(nextRules, selectedRuleIndex);
+          setPendingSelection(null);
+          return;
+        }
       }
 
       setPendingSelection({ anchor, focus });
@@ -426,7 +414,10 @@ export function MapperStudio() {
       const copy: MappingRule = {
         ...target,
         key: makeUniqueKey(target.key, rules.map((r) => r.key)),
-        header: { ...target.header },
+        header: target.header ? { ...target.header } : null,
+        columns: target.columns
+          ? target.columns.map((c) => ({ key: c.key, labels: [...c.labels] }))
+          : target.columns,
         expectedHeaderText: target.expectedHeaderText ? [...target.expectedHeaderText] : null,
       };
       commitRulesChange([...rules, copy], rules.length);
@@ -453,7 +444,7 @@ export function MapperStudio() {
   const handleUpdateRule = useCallback(
     (index: number, next: MappingRule) => {
       const nextRules = rules.map((r, idx) => (idx === index ? next : r));
-      commitRulesChange(nextRules, selectedRuleIndex);
+      commitRulesChange(nextRules, selectedRuleIndex, `rule-edit-${index}`);
     },
     [rules, selectedRuleIndex, commitRulesChange],
   );
@@ -479,8 +470,8 @@ export function MapperStudio() {
   );
 
   const handleCopyConfig = useCallback(() => {
-    navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-  }, [config]);
+    void copyToClipboard(JSON.stringify(config, null, 2));
+  }, [config, copyToClipboard]);
 
   const handleDownloadConfig = useCallback(() => {
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
@@ -529,6 +520,7 @@ export function MapperStudio() {
     <div
       className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900"
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         if (!isDraggingFile) setIsDraggingFile(true);
       }}
@@ -546,6 +538,8 @@ export function MapperStudio() {
         samples={samples}
         activeSampleId={activeSampleId}
         isConfigValid={validation.ok}
+        hasRules={rules.length > 0}
+        copiedConfig={copiedConfig}
         draftCount={drafts.length}
         onUploadFile={(f) => void handleUploadFile(f)}
         onSelectSample={handleSelectSample}
@@ -606,21 +600,23 @@ export function MapperStudio() {
 
       {/* 3-Pane Studio Workspace */}
       <main className="flex min-h-0 flex-1 overflow-hidden">
-        <RulesSidebar
-          rules={rules}
-          grid={grid}
-          selectedRuleIndex={selectedRuleIndex}
-          issuesByRuleIndex={issuesByRuleIndex}
-          onSelectRule={(idx) => {
-            setSelectedRuleIndex(idx);
-            if (idx !== null) setPendingSelection(null);
-          }}
-          onHoverRule={setHoveredRuleIndex}
-          onAddRule={handleAddRule}
-          onDuplicateRule={handleDuplicateRule}
-          onDeleteRule={handleDeleteRule}
-          onUpdateRule={handleUpdateRule}
-        />
+        {leftSidebarOpen && (
+          <RulesSidebar
+            rules={rules}
+            grid={grid}
+            selectedRuleIndex={selectedRuleIndex}
+            issuesByRuleIndex={issuesByRuleIndex}
+            onSelectRule={(idx) => {
+              setSelectedRuleIndex(idx);
+              if (idx !== null) setPendingSelection(null);
+            }}
+            onHoverRule={setHoveredRuleIndex}
+            onAddRule={handleAddRule}
+            onDuplicateRule={handleDuplicateRule}
+            onDeleteRule={handleDeleteRule}
+            onUpdateRule={handleUpdateRule}
+          />
+        )}
 
         <section className="min-w-0 flex-1">
           <SpreadsheetGrid
@@ -633,8 +629,12 @@ export function MapperStudio() {
             selectedRuleHeaderRange={selectedRuleHeaderRange}
             pendingSelection={pendingSelection}
             hoveredRuleIndex={hoveredRuleIndex}
-            canUndo={undoStack.length > 0}
-            canRedo={redoStack.length > 0}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            leftSidebarOpen={leftSidebarOpen}
+            rightSidebarOpen={rightSidebarOpen}
+            onToggleLeftSidebar={() => setLeftSidebarOpen((open) => !open)}
+            onToggleRightSidebar={() => setRightSidebarOpen((open) => !open)}
             onUndo={handleUndo}
             onRedo={handleRedo}
             onDeselectRule={() => {
@@ -651,16 +651,18 @@ export function MapperStudio() {
           />
         </section>
 
-        <InspectorPanel
-          config={config}
-          isConfigValid={validation.ok}
-          validationIssues={validation.ok ? [] : validation.errors}
-          extractResult={extractResult}
-          extractError={extractError}
-          settings={settings}
-          onChangeSettings={setSettings}
-          onFocusRuleByKey={handleFocusRuleByKey}
-        />
+        {rightSidebarOpen && (
+          <InspectorPanel
+            config={config}
+            isConfigValid={validation.ok}
+            validationIssues={validation.ok ? [] : validation.errors}
+            extractResult={extractResult}
+            extractError={extractError}
+            settings={settings}
+            onChangeSettings={setSettings}
+            onFocusRuleByKey={handleFocusRuleByKey}
+          />
+        )}
       </main>
 
       {/* Drag-and-Drop Overlay */}

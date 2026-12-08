@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import type { MappingConfig } from "excel-mapping";
 import { BookmarkPlus, FolderOpen, Trash2, X } from "lucide-react";
 import type { SavedDraft } from "@/lib/drafts";
+import { Modal } from "./Modal";
 
 interface DraftsModalProps {
   readonly isOpen: boolean;
@@ -26,8 +27,6 @@ export function DraftsModal({
 }: DraftsModalProps) {
   const [draftName, setDraftName] = useState("");
 
-  if (!isOpen) return null;
-
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isCurrentConfigValid) return;
@@ -36,11 +35,13 @@ export function DraftsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl">
+    <Modal isOpen={isOpen} onClose={onClose} labelledBy="drafts-modal-title" maxWidthClass="max-w-lg">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Local Drafts</h3>
+            <h3 id="drafts-modal-title" className="text-sm font-bold text-slate-900">
+              Local Drafts
+            </h3>
             <p className="text-xs text-slate-500">
               Saved in your browser&apos;s <code className="font-mono">localStorage</code>.
             </p>
@@ -48,6 +49,7 @@ export function DraftsModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-4 w-4" />
@@ -126,6 +128,6 @@ export function DraftsModal({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
