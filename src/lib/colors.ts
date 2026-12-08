@@ -5,6 +5,10 @@ export interface RuleColor {
   readonly headerBorder: string;
   readonly dataBg: string;
   readonly dataBorder: string;
+  readonly mutedHeaderBg: string;
+  readonly mutedHeaderBorder: string;
+  readonly mutedDataBg: string;
+  readonly mutedDataBorder: string;
   readonly badgeBg: string;
   readonly badgeText: string;
   readonly dotClass: string;
@@ -18,6 +22,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#4f46e5",
     dataBg: "rgba(79, 70, 229, 0.08)",
     dataBorder: "rgba(79, 70, 229, 0.45)",
+    mutedHeaderBg: "rgba(79, 70, 229, 0.08)",
+    mutedHeaderBorder: "rgba(79, 70, 229, 0.35)",
+    mutedDataBg: "rgba(79, 70, 229, 0.03)",
+    mutedDataBorder: "rgba(79, 70, 229, 0.16)",
     badgeBg: "#4f46e5",
     badgeText: "#ffffff",
     dotClass: "bg-indigo-600",
@@ -29,6 +37,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#059669",
     dataBg: "rgba(5, 150, 105, 0.09)",
     dataBorder: "rgba(5, 150, 105, 0.45)",
+    mutedHeaderBg: "rgba(5, 150, 105, 0.08)",
+    mutedHeaderBorder: "rgba(5, 150, 105, 0.35)",
+    mutedDataBg: "rgba(5, 150, 105, 0.03)",
+    mutedDataBorder: "rgba(5, 150, 105, 0.16)",
     badgeBg: "#059669",
     badgeText: "#ffffff",
     dotClass: "bg-emerald-600",
@@ -40,6 +52,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#d97706",
     dataBg: "rgba(217, 119, 6, 0.09)",
     dataBorder: "rgba(217, 119, 6, 0.45)",
+    mutedHeaderBg: "rgba(217, 119, 6, 0.08)",
+    mutedHeaderBorder: "rgba(217, 119, 6, 0.35)",
+    mutedDataBg: "rgba(217, 119, 6, 0.03)",
+    mutedDataBorder: "rgba(217, 119, 6, 0.16)",
     badgeBg: "#d97706",
     badgeText: "#ffffff",
     dotClass: "bg-amber-600",
@@ -51,6 +67,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#e11d48",
     dataBg: "rgba(225, 29, 72, 0.08)",
     dataBorder: "rgba(225, 29, 72, 0.45)",
+    mutedHeaderBg: "rgba(225, 29, 72, 0.07)",
+    mutedHeaderBorder: "rgba(225, 29, 72, 0.35)",
+    mutedDataBg: "rgba(225, 29, 72, 0.03)",
+    mutedDataBorder: "rgba(225, 29, 72, 0.16)",
     badgeBg: "#e11d48",
     badgeText: "#ffffff",
     dotClass: "bg-rose-600",
@@ -62,6 +82,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#0891b2",
     dataBg: "rgba(8, 145, 178, 0.09)",
     dataBorder: "rgba(8, 145, 178, 0.45)",
+    mutedHeaderBg: "rgba(8, 145, 178, 0.08)",
+    mutedHeaderBorder: "rgba(8, 145, 178, 0.35)",
+    mutedDataBg: "rgba(8, 145, 178, 0.03)",
+    mutedDataBorder: "rgba(8, 145, 178, 0.16)",
     badgeBg: "#0891b2",
     badgeText: "#ffffff",
     dotClass: "bg-cyan-600",
@@ -73,6 +97,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#7c3aed",
     dataBg: "rgba(124, 58, 237, 0.08)",
     dataBorder: "rgba(124, 58, 237, 0.45)",
+    mutedHeaderBg: "rgba(124, 58, 237, 0.07)",
+    mutedHeaderBorder: "rgba(124, 58, 237, 0.35)",
+    mutedDataBg: "rgba(124, 58, 237, 0.03)",
+    mutedDataBorder: "rgba(124, 58, 237, 0.16)",
     badgeBg: "#7c3aed",
     badgeText: "#ffffff",
     dotClass: "bg-violet-600",
@@ -84,6 +112,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#ea580c",
     dataBg: "rgba(234, 88, 12, 0.08)",
     dataBorder: "rgba(234, 88, 12, 0.45)",
+    mutedHeaderBg: "rgba(234, 88, 12, 0.07)",
+    mutedHeaderBorder: "rgba(234, 88, 12, 0.35)",
+    mutedDataBg: "rgba(234, 88, 12, 0.03)",
+    mutedDataBorder: "rgba(234, 88, 12, 0.16)",
     badgeBg: "#ea580c",
     badgeText: "#ffffff",
     dotClass: "bg-orange-600",
@@ -95,6 +127,10 @@ export const RULE_COLORS: readonly RuleColor[] = [
     headerBorder: "#0d9488",
     dataBg: "rgba(13, 148, 136, 0.09)",
     dataBorder: "rgba(13, 148, 136, 0.45)",
+    mutedHeaderBg: "rgba(13, 148, 136, 0.08)",
+    mutedHeaderBorder: "rgba(13, 148, 136, 0.35)",
+    mutedDataBg: "rgba(13, 148, 136, 0.03)",
+    mutedDataBorder: "rgba(13, 148, 136, 0.16)",
     badgeBg: "#0d9488",
     badgeText: "#ffffff",
     dotClass: "bg-teal-600",

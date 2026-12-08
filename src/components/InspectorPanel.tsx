@@ -1,13 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import type {
-  ExtractResult,
-  MappingConfig,
-  ValidationIssue,
-  ValueMode,
-} from "excel-mapping";
-import { AlertCircle, ArrowUp, Check, CheckCircle2, Copy, FileJson, Play } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { ExtractResult, ValueMode } from "excel-mapping";
+import { Check, Code2, Copy, SlidersHorizontal, Table2, X } from "lucide-react";
+import { toast } from "sonner";
+import { getRuleColor } from "@/lib/colors";
 import { useClipboard } from "@/lib/useClipboard";
 import { ExtractedView } from "./ExtractedView";
 
@@ -19,222 +16,255 @@ export interface ExtractionSettings {
 }
 
 interface InspectorPanelProps {
-  readonly config: MappingConfig;
-  readonly hasWorkbook: boolean;
-  readonly isConfigValid: boolean;
-  readonly validationIssues: readonly ValidationIssue[];
+  readonly ruleIndex: number;
+  readonly ruleKey: string;
   readonly extractResult: ExtractResult | null;
   readonly extractError: string | null;
   readonly settings: ExtractionSettings;
   readonly onChangeSettings: (next: ExtractionSettings) => void;
   readonly onFocusRuleByKey: (key: string) => void;
+  readonly onClose: () => void;
 }
 
 export function InspectorPanel({
-  config,
-  hasWorkbook,
-  isConfigValid,
-  validationIssues,
+  ruleIndex,
+  ruleKey,
   extractResult,
   extractError,
   settings,
   onChangeSettings,
   onFocusRuleByKey,
+  onClose,
 }: InspectorPanelProps) {
-  const [activeTab, setActiveTab] = useState<"preview" | "config">("preview");
-  const { copied: copiedJson, copy } = useClipboard();
+  const color = getRuleColor(ruleIndex);
+  const [viewMode, setViewMode] = useState<"structured" | "json">("structured");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsRef = useRef<HTMLDivElement | null>(null);
+  const { copied, copy } = useClipboard();
 
-  const formattedConfig = useMemo(
-    () => (activeTab === "config" ? JSON.stringify(config, null, 2) : ""),
-    [activeTab, config],
-  );
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (optionsRef.current && !optionsRef.current.contains(e.target as Node)) {
+        setOptionsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [optionsOpen]);
 
-  const handleCopyConfig = () => {
-    void copy(formattedConfig || JSON.stringify(config, null, 2));
+  // Filter live preview output to only the clicked Mapped Value
+  const filteredResult = useMemo<ExtractResult | null>(() => {
+    if (!extractResult) return null;
+    const fields: Record<string, unknown> = {};
+    if (Object.prototype.hasOwnProperty.call(extractResult.fields, ruleKey)) {
+      fields[ruleKey] = extractResult.fields[ruleKey];
+    }
+    const warnings = extractResult.warnings.filter((w) => w.mappingKey === ruleKey);
+    return {
+      fields,
+      warnings,
+      meta: extractResult.meta,
+    };
+  }, [extractResult, ruleKey]);
+
+  const extractedValue = filteredResult ? filteredResult.fields[ruleKey] : undefined;
+  const summaryLabel = useMemo(() => {
+    if (!filteredResult || !Object.prototype.hasOwnProperty.call(filteredResult.fields, ruleKey)) {
+      return null;
+    }
+    if (Array.isArray(extractedValue)) {
+      return `${extractedValue.length} ${extractedValue.length === 1 ? "row" : "rows"}`;
+    }
+    return "value";
+  }, [filteredResult, ruleKey, extractedValue]);
+
+  const hasNonDefaultSettings =
+    settings.valueMode !== "formatted" ||
+    !settings.trim ||
+    settings.strict ||
+    settings.skipHiddenRows;
+
+  const handleCopyData = async () => {
+    if (!filteredResult) return;
+    const ok = await copy(JSON.stringify(filteredResult.fields, null, 2));
+    if (ok) {
+      toast.success(`Copied "${ruleKey}" preview JSON`);
+    } else {
+      toast.error("Failed to copy preview JSON");
+    }
   };
 
   return (
     <section
       id="inspector-section"
-      aria-label="Live Preview and Config JSON"
-      className="flex min-h-[78vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+      data-keep-selection="true"
+      aria-label={`Live Preview for ${ruleKey}`}
+      className="animate-tip-fade flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
     >
-      {/* Tabs + Back to Workspace */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 pt-2">
-        <div className="flex items-center">
-          <button
-            type="button"
-            onClick={() => setActiveTab("preview")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
-              activeTab === "preview"
-                ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <Play className="h-3.5 w-3.5" />
-            <span>Live Preview</span>
-            {extractResult && extractResult.warnings.length > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">
-                {extractResult.warnings.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("config")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
-              activeTab === "config"
-                ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            <span>Config JSON</span>
-            {isConfigValid ? (
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-            ) : (
-              <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
-            )}
-          </button>
-        </div>
-
-        <a
-          href="#workspace-top"
-          className="mb-1.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-        >
-          <ArrowUp className="h-3 w-3" />
-          <span>Back to Workspace</span>
-        </a>
-      </div>
-
-      {activeTab === "preview" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Extraction Options Bar */}
-          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[11px]">
-            <label className="flex items-center gap-1.5 font-medium text-slate-600">
-              <span>Mode:</span>
-              <select
-                value={settings.valueMode}
-                onChange={(e) =>
-                  onChangeSettings({ ...settings, valueMode: e.target.value as ValueMode })
-                }
-                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 focus:outline-none"
-              >
-                <option value="formatted">formatted</option>
-                <option value="raw">raw</option>
-              </select>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-1 text-slate-600">
-              <input
-                type="checkbox"
-                checked={settings.trim}
-                onChange={(e) => onChangeSettings({ ...settings, trim: e.target.checked })}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span>trim</span>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-1 text-slate-600">
-              <input
-                type="checkbox"
-                checked={settings.strict}
-                onChange={(e) => onChangeSettings({ ...settings, strict: e.target.checked })}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span>strict</span>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-1 text-slate-600">
-              <input
-                type="checkbox"
-                checked={settings.skipHiddenRows}
-                onChange={(e) =>
-                  onChangeSettings({ ...settings, skipHiddenRows: e.target.checked })
-                }
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span>skipHidden</span>
-            </label>
-          </div>
-
-          {!hasWorkbook ? (
-            <div className="flex flex-1 items-center justify-center p-10 text-center">
-              <div className="max-w-sm rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-8">
-                <p className="text-xs font-semibold text-slate-700">No spreadsheet loaded</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  Upload a sheet or click <strong>Try Sample Sheet</strong> in the workspace above
-                  to see live extracted data here.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <ExtractedView
-              result={extractResult}
-              errorMessage={extractError}
-              onFocusRuleByKey={onFocusRuleByKey}
-            />
+      {/* Single-Focus Header */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`h-2.5 w-2.5 shrink-0 rounded-full ${color.dotClass}`}
+            aria-hidden="true"
+          />
+          <h2 className="truncate font-mono text-xs font-bold text-slate-900" title={ruleKey}>
+            {ruleKey}
+          </h2>
+          {summaryLabel && (
+            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+              {summaryLabel}
+            </span>
           )}
         </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Validation Status Banner */}
-          <div
-            className={`flex shrink-0 items-center justify-between border-b px-3.5 py-2 text-xs ${
-              isConfigValid
-                ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
-                : "border-rose-200 bg-rose-50/80 text-rose-800"
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode((m) => (m === "structured" ? "json" : "structured"))}
+            aria-label={viewMode === "structured" ? "Switch to JSON view" : "Switch to table view"}
+            title={viewMode === "structured" ? "View JSON" : "View Table"}
+            className={`rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              viewMode === "json"
+                ? "bg-indigo-50 text-indigo-700"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             }`}
           >
-            <div className="flex items-center gap-1.5 font-medium">
-              {isConfigValid ? (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  <span>Valid MappingConfig (specVersion: 1)</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="h-4 w-4 text-rose-600" />
-                  <span>{validationIssues.length} validation error(s)</span>
-                </>
-              )}
-            </div>
+            {viewMode === "structured" ? (
+              <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
 
+          <button
+            type="button"
+            disabled={!filteredResult}
+            onClick={() => void handleCopyData()}
+            aria-label="Copy preview JSON"
+            title={copied ? "Copied" : "Copy preview JSON"}
+            className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          {/* Compact Extraction Options Popover */}
+          <div ref={optionsRef} className="relative">
             <button
               type="button"
-              onClick={handleCopyConfig}
-              className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 shadow-2xs ring-1 ring-slate-200 hover:bg-slate-50"
+              onClick={() => setOptionsOpen((open) => !open)}
+              aria-expanded={optionsOpen}
+              aria-label="Extraction options"
+              title="Extraction options"
+              className={`relative rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                optionsOpen || hasNonDefaultSettings
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
             >
-              {copiedJson ? (
-                <Check className="h-3 w-3 text-emerald-600" />
-              ) : (
-                <Copy className="h-3 w-3 text-slate-400" />
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {hasNonDefaultSettings && (
+                <span
+                  className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-indigo-600"
+                  aria-hidden="true"
+                />
               )}
-              {copiedJson ? "Copied" : "Copy"}
             </button>
-          </div>
 
-          {!isConfigValid && validationIssues.length > 0 && (
-            <div className="shrink-0 space-y-1 border-b border-rose-200 bg-rose-50/40 px-3.5 py-2 text-[11px] text-rose-700">
-              {validationIssues.map((issue, idx) => (
-                <div key={idx}>
-                  <strong className="font-mono">
-                    {issue.mappingKey ?? (issue.path.length > 0 ? issue.path.join(".") : "config")}
-                  </strong>:{" "}
-                  {issue.message}
+            {optionsOpen && (
+              <div
+                role="dialog"
+                aria-label="Extraction options"
+                className="absolute top-full right-0 z-30 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg"
+              >
+                <div className="space-y-2.5">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Value Mode
+                    </span>
+                    <select
+                      value={settings.valueMode}
+                      onChange={(e) =>
+                        onChangeSettings({
+                          ...settings,
+                          valueMode: e.target.value as ValueMode,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="formatted">Formatted</option>
+                      <option value="raw">Raw</option>
+                    </select>
+                  </label>
+
+                  <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                    <label className="flex cursor-pointer items-center justify-between text-slate-700">
+                      <span>Trim whitespace</span>
+                      <input
+                        type="checkbox"
+                        checked={settings.trim}
+                        onChange={(e) =>
+                          onChangeSettings({ ...settings, trim: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </label>
+
+                    <label className="flex cursor-pointer items-center justify-between text-slate-700">
+                      <span>Strict mode</span>
+                      <input
+                        type="checkbox"
+                        checked={settings.strict}
+                        onChange={(e) =>
+                          onChangeSettings({ ...settings, strict: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </label>
+
+                    <label className="flex cursor-pointer items-center justify-between text-slate-700">
+                      <span>Skip hidden rows</span>
+                      <input
+                        type="checkbox"
+                        checked={settings.skipHiddenRows}
+                        onChange={(e) =>
+                          onChangeSettings({
+                            ...settings,
+                            skipHiddenRows: e.target.checked,
+                          })
+                        }
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </label>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
-            <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-              {formattedConfig}
-            </pre>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Live Preview"
+            title="Close"
+            className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
-      )}
+      </div>
+
+      <ExtractedView
+        result={filteredResult}
+        errorMessage={extractError}
+        viewMode={viewMode}
+        onFocusRuleByKey={onFocusRuleByKey}
+      />
     </section>
   );
 }

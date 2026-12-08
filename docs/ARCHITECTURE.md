@@ -45,16 +45,15 @@ extractFromGrid(grid, config, opts) ─────────────► I
 ## Component Hierarchy
 
 ```text
-MapperStudio
-├── TopBar                   # Sticky bar: brand (/home), upload, sheet selector, Preview & JSON jump, import/export, 2-click reset
-├── Top Workspace (Left / Right split)
-│   ├── RulesSidebar         # Left side (collapsible): Mapping section (single-focus List ↔ Edit + sticky footer)
-│   │   └── RuleForm         # Spec v1 rule editor + EditColumnsModal (supports grid: Grid | null)
-│   └── Excel Section        # Right side:
-│       ├── EmptyWorkbookState  # Shown until a sheet is uploaded or "Try Sample Sheet" is clicked
-│       └── SpreadsheetGrid     # Row/column virtualized grid (@tanstack/react-virtual) once loaded
-├── Bottom Section (#inspector-section)
-│   └── InspectorPanel       # Full-width Live Preview & Config JSON tabs + Back to Workspace link
+MapperStudio (Single-Viewport Workspace)
+├── TopBar                   # Sticky bar: brand (/home), sheet selector, import/export, copy, 2-click reset
+├── Single-Viewport 3-Pane Workspace
+│   ├── RulesSidebar         # Left side (~296px, collapsible): Mapping Values (hidden by default, done items) + Mapping Rules
+│   │   └── RuleForm         # Spec v1 rule editor + hover tooltips + prominent Edit Column Fields modal trigger
+│   ├── Excel Section        # Center (flex-1):
+│   │   ├── EmptyWorkbookState  # Shown until a sheet is uploaded or "Try Sample Sheet" is clicked
+│   │   └── SpreadsheetGrid     # Row/column virtualized grid, hover-activated highlights, & "+" cell quick-map
+│   └── InspectorPanel       # Right side (~340px, shown once sheet is loaded, collapsible anytime): Live Preview & Config JSON
 │       └── ExtractedView    # Structured KV/table + raw JSON output & warning jump links
 └── ImportConfigModal        # Paste/upload & validate MappingConfig JSON
 ```

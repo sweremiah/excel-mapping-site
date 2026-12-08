@@ -255,6 +255,14 @@ export function EditColumnsModal({
                           type="text"
                           value={row.key}
                           onChange={(e) => handleUpdateRow(idx, { key: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Tab" && row.key.trim().length > 0) {
+                              const normalized = suggestKey(row.key) || "col";
+                              if (normalized !== row.key) {
+                                handleUpdateRow(idx, { key: normalized });
+                              }
+                            }
+                          }}
                           placeholder="e.g. item_code"
                           className={`w-full rounded-md border px-2 py-1.5 font-mono text-xs focus:outline-none ${
                             hasError

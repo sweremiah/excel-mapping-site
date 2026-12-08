@@ -47,11 +47,10 @@ When you first open the Studio, the **Left Side** shows the **Mapping** section 
 
 ## 4. Preview, Validate & Export
 
-Scroll down below the Mapping + Excel workspace—or click **Preview & JSON ↓** in the top bar—to view the full-width **Live Preview & Config JSON** section:
+Once a spreadsheet is loaded, the **Live Preview & Config JSON** panel opens automatically on the right side of the single-viewport Studio (and can be collapsed/expanded anytime via the right panel toggle in the grid toolbar):
 
 - **Live Preview tab**: Toggle between **Structured** (cards + tables) and **JSON** views, adjust extraction options (`formatted`/`raw`, `trim`, `strict`, `skipHidden`), and click any warning card to jump straight to the offending rule.
-- **Config JSON tab**: View validation status and copy the full `MappingConfig` JSON (works even before a sheet is uploaded).
-- **Back to Workspace ↑**: Click the button in the Inspector header to scroll smoothly back up to the Mapping + Excel workspace.
+- **Config JSON tab**: View validation status and copy the full `MappingConfig` JSON.
 - **Import / Export**: Use **Import JSON** to paste or load an existing config, **Copy Config** to copy to clipboard, or **Export JSON** to download `<filename>.mapping.json`. Nothing is saved to a server or `localStorage`.
 - **Clear All Rules**: Click the reset icon (`↺`) twice to clear all rules in the current session.
 
