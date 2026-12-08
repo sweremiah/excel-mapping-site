@@ -2,8 +2,7 @@
 
 import React, { useEffect } from "react";
 import Link from "next/link";
-import { AlertTriangle, Home, RotateCcw, Trash2 } from "lucide-react";
-import { clearAutosaveConfig } from "@/lib/drafts";
+import { AlertTriangle, Home, RotateCcw } from "lucide-react";
 
 interface GlobalErrorProps {
   readonly error: Error & { digest?: string };
@@ -14,11 +13,6 @@ export default function AppError({ error, reset }: GlobalErrorProps) {
   useEffect(() => {
     console.error("Excel Map Studio error:", error);
   }, [error]);
-
-  const handleClearAndRetry = () => {
-    clearAutosaveConfig();
-    reset();
-  };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12 text-slate-900">
@@ -49,15 +43,6 @@ export default function AppError({ error, reset }: GlobalErrorProps) {
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Try Again</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleClearAndRetry}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            <Trash2 className="h-3.5 w-3.5 text-slate-500" />
-            <span>Reset Autosave &amp; Retry</span>
           </button>
 
           <Link

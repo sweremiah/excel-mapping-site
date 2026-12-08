@@ -334,8 +334,9 @@ export default function HomeLandingPage() {
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
                   Normalize output keys to <code className="font-mono text-xs text-slate-800">snake_case</code>,
-                  define column label aliases for shifting vendor templates, save named drafts in
-                  your browser, and export spec-valid JSON ready for backend pipelines.
+                  define column label aliases for shifting vendor templates, and copy or export
+                  spec-valid JSON ready for backend pipelines—without saving anything to a server or
+                  browser storage.
                 </p>
               </div>
 
@@ -426,7 +427,7 @@ export default function HomeLandingPage() {
               <ul className="mt-3 space-y-2 text-xs text-slate-600">
                 <li className="font-mono text-[11px] text-slate-700">specVersion: 1</li>
                 <li>Formats: .xlsx, .xls, .csv, .ods</li>
-                <li>Drafts: Browser localStorage</li>
+                <li>Storage: Stateless (in-memory only)</li>
               </ul>
             </div>
           </div>

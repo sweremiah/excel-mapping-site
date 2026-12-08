@@ -15,7 +15,6 @@ import {
   GripHorizontal,
   MousePointerClick,
   PanelLeft,
-  PanelRight,
   Plus,
   Redo2,
   Undo2,
@@ -41,10 +40,8 @@ interface SpreadsheetGridProps {
   readonly hoveredRuleIndex: number | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  readonly leftSidebarOpen: boolean;
-  readonly rightSidebarOpen: boolean;
-  readonly onToggleLeftSidebar: () => void;
-  readonly onToggleRightSidebar: () => void;
+  readonly mappingSidebarOpen: boolean;
+  readonly onToggleMappingSidebar: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onDeselectRule: () => void;
@@ -77,10 +74,8 @@ export function SpreadsheetGrid({
   hoveredRuleIndex,
   canUndo,
   canRedo,
-  leftSidebarOpen,
-  rightSidebarOpen,
-  onToggleLeftSidebar,
-  onToggleRightSidebar,
+  mappingSidebarOpen,
+  onToggleMappingSidebar,
   onUndo,
   onRedo,
   onDeselectRule,
@@ -301,18 +296,18 @@ export function SpreadsheetGrid({
   const virtualCols = colVirtualizer.getVirtualItems();
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
       {/* Formula-bar / Interaction Status Strip */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={onToggleLeftSidebar}
-            title={leftSidebarOpen ? "Hide Rules sidebar" : "Show Rules sidebar"}
-            aria-label={leftSidebarOpen ? "Hide Rules sidebar" : "Show Rules sidebar"}
-            aria-pressed={leftSidebarOpen}
+            onClick={onToggleMappingSidebar}
+            title={mappingSidebarOpen ? "Hide Mapping panel" : "Show Mapping panel"}
+            aria-label={mappingSidebarOpen ? "Hide Mapping panel" : "Show Mapping panel"}
+            aria-pressed={mappingSidebarOpen}
             className={`inline-flex items-center justify-center rounded border p-1 transition ${
-              leftSidebarOpen
+              mappingSidebarOpen
                 ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                 : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
             }`}
@@ -391,25 +386,10 @@ export function SpreadsheetGrid({
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <MousePointerClick className="h-3.5 w-3.5 text-slate-400" />
               <span className="hidden sm:inline">
-                Select a rule to edit, or click cells + &ldquo;Add Rule&rdquo;
+                Select a rule to edit, or click cells + &ldquo;Add Mapping&rdquo;
               </span>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={onToggleRightSidebar}
-            title={rightSidebarOpen ? "Hide Inspector panel" : "Show Inspector panel"}
-            aria-label={rightSidebarOpen ? "Hide Inspector panel" : "Show Inspector panel"}
-            aria-pressed={rightSidebarOpen}
-            className={`inline-flex items-center justify-center rounded border p-1 transition ${
-              rightSidebarOpen
-                ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-            }`}
-          >
-            <PanelRight className="h-3.5 w-3.5" />
-          </button>
         </div>
       </div>
 

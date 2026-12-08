@@ -21,7 +21,7 @@ interface EditableColumnRow {
 interface EditColumnsModalProps {
   readonly isOpen: boolean;
   readonly rule: MappingRule;
-  readonly grid: Grid;
+  readonly grid: Grid | null;
   readonly onClose: () => void;
   readonly onSave: (columns: ColumnField[]) => void;
 }
@@ -56,7 +56,7 @@ export function EditColumnsModal({
     const initial =
       rule.columns && rule.columns.length > 0
         ? rule.columns
-        : rule.header !== null && rule.direction !== "above"
+        : grid && rule.header !== null && rule.direction !== "above"
           ? extractHeaderColumns(grid, rule.header, rule.direction)
           : [];
     const mapped = toEditableRows(initial);
@@ -88,7 +88,7 @@ export function EditColumnsModal({
   }, [rows, duplicateKeys]);
 
   const handleAutoFill = () => {
-    if (rule.header === null || rule.direction === "above") return;
+    if (!grid || rule.header === null || rule.direction === "above") return;
     const extracted = extractHeaderColumns(grid, rule.header, rule.direction);
     const mapped = toEditableRows(extracted);
     setRows(mapped);
@@ -188,8 +188,10 @@ export function EditColumnsModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={!grid}
               onClick={handleAutoFill}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              title={grid ? "Auto-fill from header cells" : "Upload a sheet first"}
             >
               <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
               Auto-fill from Sheet

@@ -170,7 +170,9 @@ export function applySelectionToRule(
 
   if (axis === "single") {
     if (occurrence === "single") {
-      rangeType = null;
+      if (rangeType !== "exact") {
+        rangeType = null;
+      }
       rangeValue = null;
     }
   } else if (axis === "horizontal") {
@@ -271,10 +273,11 @@ export function normalizeRule(rule: MappingRule): MappingRule {
     }
 
     const fixedStart = next.header?.start || "A1";
+    const isExactMode = next.rangeType === "exact";
     return {
       ...next,
       header: { start: fixedStart, end: fixedStart },
-      rangeType: null,
+      rangeType: isExactMode ? "exact" : null,
       rangeValue: null,
       columns: null,
       expectedHeaderText,
