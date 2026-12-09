@@ -338,6 +338,14 @@ export function MapperStudio() {
 
         setWorkbook(parsed);
         setFileName(file.name);
+
+        // Count successful local workbook loads (numeric increment only — file never leaves browser)
+        fetch("/api/metrics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: "studio_upload", count: 1 }),
+          keepalive: true,
+        }).catch(() => {});
         const preferred = sheetNameInput.trim();
         if (preferred && parsed.sheets.includes(preferred)) {
           setActiveSheet(preferred);

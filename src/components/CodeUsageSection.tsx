@@ -66,14 +66,55 @@ return result.fields;`,
     label: "CLI (Any Language)",
     filename: "terminal",
     code: `# Extract structured JSON from Python, Go, Java, C#, or shell scripts
-npx ${PKG} extract ./invoice.xlsx --config ./invoice.mapping.json
+npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json --pretty
 
-# Pipe clean JSON directly into jq or your downstream service
-npx ${PKG} extract ./invoice.xlsx \\
-  --config ./invoice.mapping.json \\
-  --value-mode raw > extracted.json`,
+# Pipe clean raw-typed JSON directly into jq or your downstream service
+npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json \\
+  --raw --strict > extracted.json`,
   },
 };
+
+const TOKEN_REGEX =
+  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|\b(?:import|from|type|const|await|if|return|true|false|npx)\b)/gm;
+
+function renderHighlightedCode(code: string): React.ReactNode {
+  return code.split("\n").map((line, lineIdx) => {
+    const parts: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    TOKEN_REGEX.lastIndex = 0;
+
+    while ((match = TOKEN_REGEX.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push(line.slice(lastIndex, match.index));
+      }
+      const token = match[0];
+      let cls = "text-sky-300";
+      if (token.startsWith("//") || token.startsWith("#")) {
+        cls = "text-slate-400";
+      } else if (token.startsWith('"')) {
+        cls = "text-emerald-300";
+      }
+      parts.push(
+        <span key={`${lineIdx}-${match.index}`} className={cls}>
+          {token}
+        </span>,
+      );
+      lastIndex = match.index + token.length;
+    }
+
+    if (lastIndex < line.length) {
+      parts.push(line.slice(lastIndex));
+    }
+
+    return (
+      <React.Fragment key={lineIdx}>
+        {parts}
+        {lineIdx < code.split("\n").length - 1 ? "\n" : null}
+      </React.Fragment>
+    );
+  });
+}
 
 interface CodeUsageSectionProps {
   readonly npmStats: NpmDownloadStats | null;
@@ -109,14 +150,16 @@ export function CodeUsageSection({ npmStats }: CodeUsageSectionProps) {
                   {(["npm", "pnpm", "yarn", "bun"] as const).map((manager) => (
                     <button
                       key={manager}
+                      id={`pm-tab-${manager}`}
                       type="button"
                       role="tab"
                       aria-selected={pm === manager}
+                      aria-controls="install-cmd-panel"
                       onClick={() => setPm(manager)}
-                      className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
+                      className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                         pm === manager
                           ? "bg-accent-50 text-accent-700 ring-1 ring-accent-200"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
                       {manager}
@@ -144,7 +187,12 @@ export function CodeUsageSection({ npmStats }: CodeUsageSectionProps) {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 overflow-x-auto px-3.5 py-3 font-mono text-xs text-slate-900">
+              <div
+                id="install-cmd-panel"
+                role="tabpanel"
+                aria-labelledby={`pm-tab-${pm}`}
+                className="flex items-center gap-2 overflow-x-auto px-3.5 py-3 font-mono text-xs text-slate-900"
+              >
                 <Terminal className="h-3.5 w-3.5 shrink-0 text-accent-600" aria-hidden="true" />
                 <code className="whitespace-nowrap">{installCmd}</code>
               </div>
@@ -156,7 +204,7 @@ export function CodeUsageSection({ npmStats }: CodeUsageSectionProps) {
                 href={EXTERNAL_LINKS.npmPackageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-accent-600 transition hover:text-accent-700 hover:underline underline-offset-2"
+                className="inline-flex items-center gap-1 rounded font-medium text-accent-600 transition hover:text-accent-700 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
               >
                 <span>View on npm</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -171,21 +219,23 @@ export function CodeUsageSection({ npmStats }: CodeUsageSectionProps) {
                 </span>
               )}
 
-              <span className="font-mono text-[11px] text-slate-500">MIT · Node ≥ 20</span>
+              <span className="font-mono text-xs text-slate-600">MIT · Node ≥ 20</span>
             </div>
           </div>
 
           {/* Right column: tabbed code examples */}
           <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-[0_18px_45px_-22px_rgba(15,23,42,0.28)]">
+            <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-[0_18px_45px_-22px_rgba(15,23,42,0.28)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5">
                 <div className="flex items-center gap-1" role="tablist" aria-label="Usage runtime">
                   {(["browser-node", "node-path", "cli"] as const).map((tabKey) => (
                     <button
                       key={tabKey}
+                      id={`code-tab-${tabKey}`}
                       type="button"
                       role="tab"
                       aria-selected={codeTab === tabKey}
+                      aria-controls="code-example-panel"
                       onClick={() => setCodeTab(tabKey)}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                         codeTab === tabKey
@@ -223,8 +273,13 @@ export function CodeUsageSection({ npmStats }: CodeUsageSectionProps) {
                 </div>
               </div>
 
-              <pre className="overflow-x-auto p-5 font-mono text-xs leading-relaxed text-slate-200">
-                <code>{currentSnippet.code}</code>
+              <pre
+                id="code-example-panel"
+                role="tabpanel"
+                aria-labelledby={`code-tab-${codeTab}`}
+                className="overflow-x-auto p-5 font-mono text-xs leading-relaxed text-slate-200"
+              >
+                <code>{renderHighlightedCode(currentSnippet.code)}</code>
               </pre>
             </div>
           </div>

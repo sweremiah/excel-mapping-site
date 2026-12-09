@@ -8,7 +8,7 @@ export const EXTERNAL_LINKS = {
   creator: {
     name: "Jeremiah L. Manalang",
     role: "Creator & Maintainer",
-    portfolioUrl: "https://jeremiahmanalang.dev",
+    portfolioUrl: "https://the-jmanalang-portfolio.vercel.app/",
     linkedinUrl: "https://www.linkedin.com/in/jeremiah-manalang/",
   },
 } as const;

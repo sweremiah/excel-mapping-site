@@ -2,9 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FileSpreadsheet, FolderOpen, Home, RotateCcw, Upload } from "lucide-react";
+import { BookOpen, FileSpreadsheet, FolderOpen, Home, RotateCcw, Upload } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
-import { HeaderCellsBackdrop } from "./HeaderCellsBackdrop";
 
 interface TopBarProps {
   readonly fileName: string | null;
@@ -41,8 +40,7 @@ export function TopBar({
   };
 
   return (
-    <header className="sticky top-0 z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 overflow-hidden border-t-2 border-b border-t-accent-600 border-b-slate-800 bg-slate-950 px-4 py-2.5 text-white shadow-sm">
-      <HeaderCellsBackdrop />
+    <header className="sticky top-0 z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t-2 border-b border-t-accent-600 border-b-slate-200 bg-white/90 px-4 py-2.5 text-slate-900 backdrop-blur-md">
       <input
         ref={fileInputRef}
         type="file"
@@ -58,27 +56,24 @@ export function TopBar({
       />
 
       {/* Left: Brand + Active Workbook Pill */}
-      <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="flex items-center gap-2.5">
           <Link
             href="/home"
             aria-label="Go to Home"
             title="Go to Home"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2"
           >
             <BrandLogo className="h-8 w-8 drop-shadow-xs" />
           </Link>
-          <div className="leading-tight">
-            <h1 className="text-sm font-bold tracking-tight text-white">Excel Map Studio</h1>
-            <span className="block font-mono text-[11px] text-slate-400">v1.0</span>
-          </div>
+          <h1 className="text-sm font-bold tracking-tight text-slate-950">Excel Map Studio</h1>
         </div>
 
         {fileName && (
-          <div className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 py-1 pr-1.5 pl-2.5 sm:flex">
-            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+          <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-1 pr-1.5 pl-2.5 sm:flex">
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-accent-600" aria-hidden="true" />
             <span
-              className="max-w-[220px] truncate font-mono text-[11px] font-medium text-slate-200"
+              className="max-w-[220px] truncate font-mono text-xs font-medium text-slate-800"
               title={fileName}
             >
               {fileName}
@@ -86,10 +81,10 @@ export function TopBar({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700/90 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition hover:border-accent-500/70 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-accent-300 hover:bg-accent-50 hover:text-accent-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
               title="Load a different spreadsheet"
             >
-              <Upload className="h-3 w-3 text-accent-400" aria-hidden="true" />
+              <Upload className="h-3 w-3 text-accent-600" aria-hidden="true" />
               <span>Replace</span>
             </button>
           </div>
@@ -97,21 +92,29 @@ export function TopBar({
       </div>
 
       {/* Right: Navigation & Config Actions */}
-      <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Link
           href="/home"
-          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800/80 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
-          <Home className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+          <Home className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
           <span className="hidden sm:inline">Home</span>
+        </Link>
+
+        <Link
+          href="/docs"
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+          <span className="hidden sm:inline">Docs</span>
         </Link>
 
         <button
           type="button"
           onClick={onOpenImportModal}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 transition hover:border-slate-500 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
-          <FolderOpen className="h-3.5 w-3.5 text-accent-400" aria-hidden="true" />
+          <FolderOpen className="h-3.5 w-3.5 text-accent-600" aria-hidden="true" />
           <span>Import JSON</span>
         </button>
 
@@ -119,10 +122,10 @@ export function TopBar({
           type="button"
           onClick={handleResetClick}
           disabled={!hasRules}
-          className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900/50 disabled:text-slate-600 ${
+          className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-300 ${
             confirmingReset
-              ? "border-rose-500 bg-rose-600 text-white hover:bg-rose-700"
-              : "border-slate-700 bg-slate-900 text-slate-300 hover:border-rose-500/60 hover:bg-rose-950/70 hover:text-rose-200"
+              ? "border-rose-600 bg-rose-600 text-white hover:bg-rose-700"
+              : "border-slate-200 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
           }`}
           title={confirmingReset ? "Click again to clear all rules" : "Clear all mapping rules"}
         >

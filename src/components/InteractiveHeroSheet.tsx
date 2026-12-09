@@ -1,99 +1,96 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createGridFromArray,
   extractFromGrid,
-  formatA1Ref,
   resolveRanges,
-  suggestKey,
   type CellRange,
   type MappingConfig,
   type MappingRule,
 } from "excel-mapping";
-import { Check, CheckCircle2, Copy, MousePointerClick, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy, FileSpreadsheet, Sparkles } from "lucide-react";
 import { getRuleColor } from "@/lib/colors";
 import { useClipboard } from "@/lib/useClipboard";
 
-interface DemoPreset {
-  readonly id: string;
-  readonly label: string;
-  readonly refLabel: string;
-  readonly rule: MappingRule;
-}
+type PreviewMode = "raw" | "mapped";
+type MappedTab = "extracted" | "config";
 
-const DEMO_ROWS: readonly (readonly (string | number | null)[])[] = [
-  ["Invoice No:", "INV-2048", "Date:", "2026-04-12"],
-  ["Client:", "Northwind Co.", "Status:", "Issued"],
+const COL_LETTERS = ["A", "B", "C", "D"] as const;
+
+/**
+ * A genuinely messy real-world vendor invoice:
+ * - Row 1: Merged title banner (breaks naive row-1 headers)
+ * - Row 2 & 4: Blank spacer rows
+ * - Row 3: Scattered key-value metadata
+ * - Row 5: Offset table headers
+ * - Row 6-7: Line items
+ * - Row 8: Footer subtotal row colliding with the table
+ */
+const MESSY_ROWS: readonly (readonly (string | number | null)[])[] = [
+  ["NORTHWIND CORP — Q1 VENDOR INVOICE", null, null, null],
+  [null, null, null, null],
+  ["Client:", "Northwind Co.", "Invoice No:", "INV-2048"],
   [null, null, null, null],
   ["Item", "Qty", "Unit Price", "Total"],
   ["Sensor Pack", 12, "$45.00", "$540.00"],
   ["Mount Kit", 4, "$18.50", "$74.00"],
-  ["Cable Harness", 6, "$12.00", "$72.00"],
+  [null, null, "Subtotal:", "$614.00"],
 ];
 
-const COL_LETTERS = ["A", "B", "C", "D"] as const;
-
-const PRESETS: readonly DemoPreset[] = [
+const MAPPING_RULES: readonly MappingRule[] = [
   {
-    id: "invoice_no",
-    label: "invoice_no",
-    refLabel: "A1",
-    rule: {
-      key: "invoice_no",
-      direction: "right",
-      occurrence: "single",
-      header: { start: "A1", end: "A1" },
-      rangeType: null,
-      rangeValue: null,
-      expectedHeaderText: ["Invoice No:"],
-    },
+    key: "client",
+    direction: "right",
+    occurrence: "single",
+    header: { start: "A3", end: "A3" },
+    rangeType: null,
+    rangeValue: null,
+    expectedHeaderText: ["Client:"],
   },
   {
-    id: "client",
-    label: "client",
-    refLabel: "A2",
-    rule: {
-      key: "client",
-      direction: "right",
-      occurrence: "single",
-      header: { start: "A2", end: "A2" },
-      rangeType: null,
-      rangeValue: null,
-      expectedHeaderText: ["Client:"],
-    },
+    key: "invoice_no",
+    direction: "right",
+    occurrence: "single",
+    header: { start: "C3", end: "C3" },
+    rangeType: null,
+    rangeValue: null,
+    expectedHeaderText: ["Invoice No:"],
   },
   {
-    id: "date",
-    label: "date",
-    refLabel: "C1",
-    rule: {
-      key: "date",
-      direction: "right",
-      occurrence: "single",
-      header: { start: "C1", end: "C1" },
-      rangeType: null,
-      rangeValue: null,
-      expectedHeaderText: ["Date:"],
-    },
-  },
-  {
-    id: "line_items",
-    label: "line_items",
-    refLabel: "A4:D4",
-    rule: {
-      key: "line_items",
-      direction: "below",
-      occurrence: "continuous",
-      header: { start: "A4", end: "D4" },
-      rangeType: "untilBlank",
-      rangeValue: null,
-      expectedHeaderText: ["Item", "Qty", "Unit Price", "Total"],
-    },
+    key: "line_items",
+    direction: "below",
+    occurrence: "continuous",
+    header: { start: "A5", end: "D5" },
+    rangeType: "untilValue",
+    rangeValue: "Subtotal:",
+    expectedHeaderText: ["Item", "Qty", "Unit Price", "Total"],
   },
 ];
 
-const DEFAULT_PRESET_IDS: readonly string[] = ["invoice_no", "line_items"];
+/** Representative output produced by standard XLSX.utils.sheet_to_json() on MESSY_ROWS. */
+const RAW_SHEET_TO_JSON = JSON.stringify(
+  [
+    {
+      "NORTHWIND CORP — Q1 VENDOR INVOICE": "Client:",
+      __EMPTY: "Northwind Co.",
+      __EMPTY_1: "Invoice No:",
+      __EMPTY_2: "INV-2048",
+    },
+    {
+      "NORTHWIND CORP — Q1 VENDOR INVOICE": "Item",
+      __EMPTY: "Qty",
+      __EMPTY_1: "Unit Price",
+      __EMPTY_2: "Total",
+    },
+    {
+      __EMPTY_1: "Subtotal:",
+      __EMPTY_2: "$614.00",
+    },
+  ],
+  null,
+  2,
+);
 
 function cellInRange(row: number, col: number, range: CellRange | null): boolean {
   if (!range) return false;
@@ -114,168 +111,80 @@ function cellInRanges(
   return ranges.some((range) => cellInRange(row, col, range));
 }
 
-interface DragState {
-  startRow: number;
-  startCol: number;
-  endRow: number;
-  endCol: number;
+function renderRawBrokenJson(text: string): React.ReactNode {
+  return text.split("\n").map((line, i, arr) => {
+    const isBrokenKey =
+      line.includes('"__EMPTY') || line.includes('"NORTHWIND CORP — Q1 VENDOR INVOICE"');
+    return (
+      <React.Fragment key={i}>
+        <span className={isBrokenKey ? "text-rose-400" : "text-slate-300"}>{line}</span>
+        {i < arr.length - 1 ? "\n" : null}
+      </React.Fragment>
+    );
+  });
 }
 
 export function InteractiveHeroSheet() {
-  const grid = useMemo(() => createGridFromArray(DEMO_ROWS.map((r) => [...r])), []);
-  const [activeRules, setActiveRules] = useState<MappingRule[]>(() =>
-    PRESETS.filter((p) => DEFAULT_PRESET_IDS.includes(p.id)).map((p) => p.rule),
-  );
-  const [outputTab, setOutputTab] = useState<"extracted" | "config">("extracted");
-  const [drag, setDrag] = useState<DragState | null>(null);
+  const [mode, setMode] = useState<PreviewMode>("raw");
+  const [mappedTab, setMappedTab] = useState<MappedTab>("extracted");
+  const [focusedRuleKey, setFocusedRuleKey] = useState<string | null>(null);
   const { copied, copy } = useClipboard();
 
-  const isDefault = useMemo(() => {
-    if (activeRules.length !== DEFAULT_PRESET_IDS.length) return false;
-    return DEFAULT_PRESET_IDS.every((id) => activeRules.some((r) => r.key === id));
-  }, [activeRules]);
+  // Debounced click batcher (800ms) so rapid clicks never lag or spam the API
+  const pendingClicksRef = useRef(0);
+  const flushTimerRef = useRef<number | null>(null);
 
-  const togglePreset = useCallback((preset: DemoPreset) => {
-    setActiveRules((prev) => {
-      const exists = prev.some((r) => r.key === preset.rule.key);
-      if (exists) {
-        return prev.filter((r) => r.key !== preset.rule.key);
-      }
-      return [...prev, preset.rule];
+  const flushClicks = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const delta = pendingClicksRef.current;
+    if (delta <= 0) return;
+    pendingClicksRef.current = 0;
+
+    fetch("/api/metrics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "apply_click", count: delta }),
+      keepalive: true,
+    }).catch(() => {
+      // Non-blocking analytics — never interrupt UI
     });
   }, []);
 
-  const resetDefaults = useCallback(() => {
-    setActiveRules(
-      PRESETS.filter((p) => DEFAULT_PRESET_IDS.includes(p.id)).map((p) => p.rule),
-    );
-  }, []);
-
-  const commitDragSelection = useCallback(
-    (selection: DragState) => {
-      const minRow = Math.min(selection.startRow, selection.endRow);
-      const maxRow = Math.max(selection.startRow, selection.endRow);
-      const minCol = Math.min(selection.startCol, selection.endCol);
-      const maxCol = Math.max(selection.startCol, selection.endCol);
-
-      const startRef = formatA1Ref({ row: minRow, col: minCol });
-      const endRef = formatA1Ref({ row: maxRow, col: maxCol });
-
-      // Check if selection matches one of the built-in presets -> toggle it
-      const matchingPreset = PRESETS.find(
-        (p) => p.rule.header?.start === startRef && p.rule.header?.end === endRef,
-      );
-      if (matchingPreset) {
-        togglePreset(matchingPreset);
-        return;
-      }
-
-      // Single-row multi-column selection -> continuous table rule (below, untilBlank)
-      if (minRow === maxRow && maxCol > minCol) {
-        const headers: string[] = [];
-        for (let c = minCol; c <= maxCol; c++) {
-          const val = DEMO_ROWS[minRow]?.[c];
-          if (val !== null && val !== undefined && String(val).trim() !== "") {
-            headers.push(String(val).trim());
-          }
-        }
-        if (headers.length === 0) return;
-
-        const key =
-          minRow === 3 ? "line_items" : suggestKey(`${headers[0]}_table`) || "table_rows";
-
-        const nextRule: MappingRule = {
-          key,
-          direction: "below",
-          occurrence: "continuous",
-          header: { start: startRef, end: endRef },
-          rangeType: "untilBlank",
-          rangeValue: null,
-          expectedHeaderText: headers,
-        };
-
-        setActiveRules((prev) => {
-          const filtered = prev.filter(
-            (r) => !(r.header?.start === startRef && r.header?.end === endRef) && r.key !== key,
-          );
-          return [...filtered, nextRule];
-        });
-        return;
-      }
-
-      // Single cell selection -> single right key-value rule if cell has text
-      if (minRow === maxRow && minCol === maxCol) {
-        const rawVal = DEMO_ROWS[minRow]?.[minCol];
-        if (rawVal === null || rawVal === undefined || String(rawVal).trim() === "") {
-          return;
-        }
-        const labelText = String(rawVal).trim();
-
-        // If the user clicked a value cell right next to a preset label, toggle that preset
-        if (minCol > 0) {
-          const leftRef = formatA1Ref({ row: minRow, col: minCol - 1 });
-          const leftPreset = PRESETS.find(
-            (p) => p.rule.header?.start === leftRef && p.rule.header?.end === leftRef,
-          );
-          if (leftPreset) {
-            togglePreset(leftPreset);
-            return;
-          }
-        }
-
-        const key = suggestKey(labelText) || `field_${startRef.toLowerCase()}`;
-        const nextRule: MappingRule = {
-          key,
-          direction: "right",
-          occurrence: "single",
-          header: { start: startRef, end: endRef },
-          rangeType: null,
-          rangeValue: null,
-          expectedHeaderText: [labelText],
-        };
-
-        setActiveRules((prev) => {
-          const exists = prev.some(
-            (r) => r.header?.start === startRef && r.header?.end === endRef,
-          );
-          if (exists) {
-            return prev.filter(
-              (r) => !(r.header?.start === startRef && r.header?.end === endRef),
-            );
-          }
-          return [...prev.filter((r) => r.key !== key), nextRule];
-        });
-      }
-    },
-    [togglePreset],
-  );
+  const handleApplyMapped = useCallback(() => {
+    setMode("mapped");
+    pendingClicksRef.current += 1;
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+    }
+    flushTimerRef.current = window.setTimeout(flushClicks, 800);
+  }, [flushClicks]);
 
   useEffect(() => {
-    if (!drag) return;
-    const handlePointerUp = () => {
-      commitDragSelection(drag);
-      setDrag(null);
-    };
-    window.addEventListener("pointerup", handlePointerUp);
-    window.addEventListener("pointercancel", handlePointerUp);
+    const handlePageHide = () => flushClicks();
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
-      window.removeEventListener("pointerup", handlePointerUp);
-      window.removeEventListener("pointercancel", handlePointerUp);
+      window.removeEventListener("pagehide", handlePageHide);
+      flushClicks();
     };
-  }, [drag, commitDragSelection]);
+  }, [flushClicks]);
+
+  const grid = useMemo(() => createGridFromArray(MESSY_ROWS.map((r) => [...r])), []);
 
   const config: MappingConfig = useMemo(
     () => ({
       specVersion: 1,
       sheet: "Invoice",
-      mappings: activeRules,
+      mappings: [...MAPPING_RULES],
     }),
-    [activeRules],
+    [],
   );
 
-  const overlays = useMemo(() => {
-    return activeRules.map((rule, idx) => {
-      try {
+  const overlays = useMemo(
+    () =>
+      MAPPING_RULES.map((rule, idx) => {
         const resolved = resolveRanges(grid, rule, { trim: true, skipHiddenRows: true });
         return {
           rule,
@@ -283,178 +192,100 @@ export function InteractiveHeroSheet() {
           header: resolved.header,
           data: resolved.data,
         };
-      } catch {
-        return {
-          rule,
-          color: getRuleColor(idx),
-          header: null,
-          data: null,
-        };
-      }
-    });
-  }, [grid, activeRules]);
-
-  const extractedJson = useMemo(() => {
-    if (activeRules.length === 0) {
-      return "{}";
-    }
-    try {
-      const res = extractFromGrid(grid, config, {
-        sheetName: "Invoice",
-        valueMode: "formatted",
-        trim: true,
-      });
-      return JSON.stringify(res.fields, null, 2);
-    } catch {
-      return "{}";
-    }
-  }, [grid, config, activeRules.length]);
-
-  const configJson = useMemo(() => JSON.stringify(config, null, 2), [config]);
-  const activeJsonText = outputTab === "extracted" ? extractedJson : configJson;
-
-  const dragRange: CellRange | null = drag
-    ? {
-        start: {
-          row: Math.min(drag.startRow, drag.endRow),
-          col: Math.min(drag.startCol, drag.endCol),
-        },
-        end: {
-          row: Math.max(drag.startRow, drag.endRow),
-          col: Math.max(drag.startCol, drag.endCol),
-        },
-      }
-    : null;
-
-  const dragRangeLabel = dragRange
-    ? dragRange.start.row === dragRange.end.row && dragRange.start.col === dragRange.end.col
-      ? formatA1Ref(dragRange.start)
-      : `${formatA1Ref(dragRange.start)}:${formatA1Ref(dragRange.end)}`
-    : null;
-
-  const customRules = useMemo(
-    () => activeRules.filter((r) => !PRESETS.some((p) => p.rule.key === r.key)),
-    [activeRules],
+      }),
+    [grid],
   );
 
+  const extractedJson = useMemo(() => {
+    const res = extractFromGrid(grid, config, {
+      sheetName: "Invoice",
+      valueMode: "formatted",
+      trim: true,
+    });
+    return JSON.stringify(res.fields, null, 2);
+  }, [grid, config]);
+
+  const configJson = useMemo(() => JSON.stringify(config, null, 2), [config]);
+
+  const activeJsonText =
+    mode === "raw"
+      ? RAW_SHEET_TO_JSON
+      : mappedTab === "extracted"
+        ? extractedJson
+        : configJson;
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_-20px_rgba(15,23,42,0.18)]">
-      {/* Window Chrome */}
+    <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_-20px_rgba(15,23,42,0.18)]">
+      {/* Top Bar: Workbook Name + Pain vs. Relief Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="ml-2 font-mono text-[11px] font-medium text-slate-600">
-            invoice_sample.xlsx
+          <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent-600" aria-hidden="true" />
+          <span className="font-mono text-xs font-medium text-slate-700">
+            vendor_invoice_q1.xlsx
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 tabular-nums">
-            <CheckCircle2 className="h-3 w-3" />
-            {activeRules.length} {activeRules.length === 1 ? "rule" : "rules"} active
-          </span>
-          {!isDefault && (
-            <button
-              type="button"
-              onClick={resetDefaults}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-              title="Reset sample rules"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset
-            </button>
-          )}
+        <div
+          role="tablist"
+          aria-label="Comparison mode"
+          className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
+        >
+          <button
+            id="hero-mode-raw"
+            type="button"
+            role="tab"
+            aria-selected={mode === "raw"}
+            aria-controls="hero-output-panel"
+            onClick={() => {
+              setMode("raw");
+              setFocusedRuleKey(null);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
+              mode === "raw"
+                ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                : "text-slate-600 hover:text-slate-950"
+            }`}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Raw sheet_to_json()</span>
+          </button>
+
+          <button
+            id="hero-mode-mapped"
+            type="button"
+            role="tab"
+            aria-selected={mode === "mapped"}
+            aria-controls="hero-output-panel"
+            onClick={handleApplyMapped}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
+              mode === "mapped"
+                ? "bg-accent-600 text-white shadow-2xs"
+                : "text-slate-600 hover:text-slate-950"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>With excel-mapping</span>
+          </button>
         </div>
       </div>
 
-      <div className="p-4">
-        {/* Interactive Preset Rule Toggles */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Toggle sample mapping rules">
-            {PRESETS.map((preset) => {
-              const activeIdx = activeRules.findIndex((r) => r.key === preset.rule.key);
-              const isActive = activeIdx !== -1;
-              const color = isActive ? getRuleColor(activeIdx) : null;
-
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => togglePreset(preset)}
-                  aria-pressed={isActive}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                    isActive
-                      ? "border-slate-300 bg-white text-slate-900 shadow-2xs"
-                      : "border-slate-200/80 bg-slate-50 text-slate-500 hover:border-slate-300 hover:bg-white hover:text-slate-700"
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{
-                      backgroundColor: color ? color.hex : "#cbd5e1",
-                    }}
-                  />
-                  <span>{preset.label}</span>
-                  <span className="text-[10px] text-slate-500">{preset.refLabel}</span>
-                </button>
-              );
-            })}
-
-            {customRules.map((rule) => {
-              const activeIdx = activeRules.findIndex((r) => r.key === rule.key);
-              const color = activeIdx !== -1 ? getRuleColor(activeIdx) : null;
-              const refLabel = rule.header
-                ? rule.header.start === rule.header.end
-                  ? rule.header.start
-                  : `${rule.header.start}:${rule.header.end}`
-                : "";
-
-              return (
-                <button
-                  key={rule.key}
-                  type="button"
-                  onClick={() =>
-                    setActiveRules((prev) => prev.filter((r) => r.key !== rule.key))
-                  }
-                  aria-label={`Remove custom rule ${rule.key}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-accent-300 bg-accent-50/70 px-2 py-1 font-mono text-[11px] font-medium text-slate-900 shadow-2xs transition hover:bg-accent-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: color ? color.hex : "#047857" }}
-                  />
-                  <span>{rule.key}</span>
-                  {refLabel && <span className="text-[10px] text-slate-600">{refLabel}</span>}
-                  <X className="h-3 w-3 text-slate-500" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600">
-            <MousePointerClick className="h-3 w-3 text-accent-600" aria-hidden="true" />
-            {dragRangeLabel ? (
-              <span className="font-mono text-accent-700">Selecting {dragRangeLabel}</span>
-            ) : (
-              <span>Click or drag cells</span>
-            )}
-          </span>
-        </div>
-
-        {/* Interactive A1 Grid */}
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+      {/* Messy Spreadsheet Grid (Flush inside card) */}
+      <div className="overflow-x-auto border-b border-slate-200 bg-white">
         <div
-          className="min-w-[360px] font-mono text-[11px] tabular-nums select-none touch-none"
-          role="grid"
-          aria-label="Interactive sample spreadsheet"
+          className="min-w-[340px] font-mono text-[11px] tabular-nums select-none"
+          role="table"
+          aria-label="Sample messy vendor invoice spreadsheet"
         >
-          <div className="grid grid-cols-[28px_1.2fr_0.85fr_0.9fr_0.85fr] border-b border-slate-200 bg-slate-100/90 text-center text-[10px] font-semibold text-slate-600">
-            <div className="border-r border-slate-200 py-1" />
+          {/* Column Letters */}
+          <div
+            role="row"
+            className="grid grid-cols-[26px_1.25fr_0.8fr_0.95fr_0.85fr] border-b border-slate-200 bg-slate-100/80 text-center text-[11px] font-semibold text-slate-600"
+          >
+            <div role="columnheader" aria-label="Row" className="border-r border-slate-200 py-1" />
             {COL_LETTERS.map((letter, idx) => (
               <div
                 key={letter}
+                role="columnheader"
                 className={`py-1 ${idx < COL_LETTERS.length - 1 ? "border-r border-slate-200" : ""}`}
               >
                 {letter}
@@ -462,109 +293,204 @@ export function InteractiveHeroSheet() {
             ))}
           </div>
 
-          {DEMO_ROWS.map((rowValues, rowIdx) => (
-            <div
-              key={rowIdx}
-              role="row"
-              className="grid grid-cols-[28px_1.2fr_0.85fr_0.9fr_0.85fr] border-b border-slate-100 last:border-b-0"
-            >
-              <div className="border-r border-slate-200 bg-slate-50 py-1.5 text-center text-[10px] text-slate-500">
-                {rowIdx + 1}
-              </div>
-
-              {rowValues.map((val, colIdx) => {
-                const isDragging = cellInRange(rowIdx, colIdx, dragRange);
-                const matchedHeader = overlays.find((o) => cellInRanges(rowIdx, colIdx, o.header));
-                const matchedData = overlays.find((o) => cellInRanges(rowIdx, colIdx, o.data));
-                const display = val === null ? "" : String(val);
-
-                let style: React.CSSProperties | undefined;
-                if (isDragging) {
-                  style = {
-                    backgroundColor: "rgba(5, 150, 105, 0.16)",
-                    boxShadow: "inset 0 0 0 1px #047857",
-                  };
-                } else if (matchedHeader) {
-                  style = {
-                    backgroundColor: matchedHeader.color.headerBg,
-                    boxShadow: `inset 0 0 0 1px ${matchedHeader.color.headerBorder}`,
-                  };
-                } else if (matchedData) {
-                  style = {
-                    backgroundColor: matchedData.color.dataBg,
-                  };
-                }
-
-                return (
-                  <button
-                    key={colIdx}
-                    type="button"
-                    role="gridcell"
-                    aria-label={
-                      display
-                        ? `${formatA1Ref({ row: rowIdx, col: colIdx })}: ${display}`
-                        : `${formatA1Ref({ row: rowIdx, col: colIdx })}: empty cell`
-                    }
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      setDrag({
-                        startRow: rowIdx,
-                        startCol: colIdx,
-                        endRow: rowIdx,
-                        endCol: colIdx,
-                      });
-                    }}
-                    onPointerEnter={() => {
-                      if (drag) {
-                        setDrag((prev) =>
-                          prev ? { ...prev, endRow: rowIdx, endCol: colIdx } : null,
-                        );
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        commitDragSelection({
-                          startRow: rowIdx,
-                          startCol: colIdx,
-                          endRow: rowIdx,
-                          endCol: colIdx,
-                        });
-                      }
-                    }}
-                    style={style}
-                    className={`truncate px-2 py-1.5 text-left transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                      colIdx < COL_LETTERS.length - 1 ? "border-r border-slate-100" : ""
-                    } ${
-                      matchedHeader
-                        ? "font-semibold text-slate-950"
-                        : matchedData
-                          ? "font-medium text-slate-800"
-                          : display
-                            ? "text-slate-600 hover:bg-slate-50"
-                            : "text-slate-300"
+          {MESSY_ROWS.map((rowValues, rowIdx) => {
+            // Row 1 is a merged title banner spanning A1:D1
+            if (rowIdx === 0) {
+              const isRaw = mode === "raw";
+              return (
+                <div
+                  key={rowIdx}
+                  role="row"
+                  className="grid grid-cols-[26px_1fr] border-b border-slate-100"
+                >
+                  <div
+                    role="rowheader"
+                    className="border-r border-slate-200 bg-slate-50 py-1.5 text-center text-[11px] text-slate-600"
+                  >
+                    1
+                  </div>
+                  <div
+                    role="cell"
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors ${
+                      isRaw
+                        ? "bg-rose-50/70 font-semibold text-rose-900"
+                        : "bg-slate-50/50 text-slate-400"
                     }`}
                   >
-                    {display || "\u00A0"}
+                    <span className="truncate">{String(rowValues[0])}</span>
+                    {isRaw && (
+                      <span className="shrink-0 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                        Merged banner
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            const isBlankSpacer = rowValues.every((v) => v === null);
+            const isSubtotalRow = rowIdx === 7;
+
+            return (
+              <div
+                key={rowIdx}
+                role="row"
+                className="grid grid-cols-[26px_1.25fr_0.8fr_0.95fr_0.85fr] border-b border-slate-100 last:border-b-0"
+              >
+                <div
+                  role="rowheader"
+                  className="border-r border-slate-200 bg-slate-50 py-1.5 text-center text-[11px] text-slate-600"
+                >
+                  {rowIdx + 1}
+                </div>
+
+                {rowValues.map((val, colIdx) => {
+                  const display = val === null ? "" : String(val);
+
+                  const matchedHeader =
+                    mode === "mapped"
+                      ? overlays.find((o) => cellInRanges(rowIdx, colIdx, o.header))
+                      : undefined;
+                  const matchedData =
+                    mode === "mapped"
+                      ? overlays.find((o) => cellInRanges(rowIdx, colIdx, o.data))
+                      : undefined;
+
+                  const activeOverlay = matchedHeader ?? matchedData;
+                  const isDimmed =
+                    mode === "mapped" &&
+                    focusedRuleKey !== null &&
+                    activeOverlay?.rule.key !== focusedRuleKey;
+
+                  let style: React.CSSProperties | undefined;
+                  if (matchedHeader) {
+                    style = {
+                      backgroundColor: matchedHeader.color.headerBg,
+                      boxShadow: `inset 0 0 0 1px ${matchedHeader.color.headerBorder}`,
+                      opacity: isDimmed ? 0.35 : 1,
+                    };
+                  } else if (matchedData) {
+                    style = {
+                      backgroundColor: matchedData.color.dataBg,
+                      opacity: isDimmed ? 0.35 : 1,
+                    };
+                  }
+
+                  const rawIssueBg =
+                    mode === "raw" && (isBlankSpacer || (isSubtotalRow && colIdx >= 2))
+                      ? "bg-rose-50/50"
+                      : "";
+
+                  return (
+                    <div
+                      key={colIdx}
+                      role="cell"
+                      onMouseEnter={() => {
+                        if (mode === "mapped" && activeOverlay) {
+                          setFocusedRuleKey(activeOverlay.rule.key);
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        if (mode === "mapped") {
+                          setFocusedRuleKey(null);
+                        }
+                      }}
+                      style={style}
+                      className={`truncate px-2 py-1.5 text-left transition-all ${
+                        colIdx < COL_LETTERS.length - 1 ? "border-r border-slate-100" : ""
+                      } ${rawIssueBg} ${
+                        matchedHeader
+                          ? "font-semibold text-slate-950"
+                          : matchedData
+                            ? "font-medium text-slate-800"
+                            : mode === "mapped" && isSubtotalRow
+                              ? "text-slate-400 line-through decoration-slate-300"
+                              : display
+                                ? "text-slate-700"
+                                : "text-slate-300"
+                      }`}
+                    >
+                      {display || "\u00A0"}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Compact Contextual Strip (1 line: Problem diagnosis OR Hoverable Mapped Field Pills) */}
+      <div
+        className={`flex min-h-[38px] flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs transition-colors ${
+          mode === "raw"
+            ? "border-rose-200/80 bg-rose-50/60"
+            : "border-slate-200 bg-slate-50/70"
+        }`}
+      >
+        {mode === "raw" ? (
+          <span className="inline-flex items-center gap-1.5 font-medium text-rose-800">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" aria-hidden="true" />
+            <span>Merged banner, blank rows &amp; subtotal corrupt standard keys</span>
+          </span>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {overlays.map((item) => {
+                const isFocused = focusedRuleKey === item.rule.key;
+                return (
+                  <button
+                    key={item.rule.key}
+                    type="button"
+                    onMouseEnter={() => setFocusedRuleKey(item.rule.key)}
+                    onMouseLeave={() => setFocusedRuleKey(null)}
+                    onFocus={() => setFocusedRuleKey(item.rule.key)}
+                    onBlur={() => setFocusedRuleKey(null)}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
+                      isFocused
+                        ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      aria-hidden="true"
+                      style={{ backgroundColor: item.color.hex }}
+                    />
+                    <span>{item.rule.key}</span>
                   </button>
                 );
               })}
             </div>
-          ))}
-        </div>
-        </div>
+            <span className="inline-flex items-center gap-1 font-medium text-accent-700">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>0 warnings · Clean JSON</span>
+            </span>
+          </>
+        )}
+      </div>
 
-        {/* Live Output / Config Panel */}
-        <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-slate-950 font-mono text-[11px] leading-relaxed text-slate-200">
-          <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-[10px]">
-            <div className="flex items-center gap-1" role="tablist" aria-label="Preview JSON mode">
+      {/* Dark JSON Output Panel */}
+      <div
+        id="hero-output-panel"
+        role="tabpanel"
+        aria-labelledby={mode === "raw" ? "hero-mode-raw" : "hero-mode-mapped"}
+        className="bg-slate-950 font-mono text-xs leading-relaxed text-slate-200"
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-[11px]">
+          {mode === "raw" ? (
+            <span className="font-medium text-rose-400">
+              XLSX.utils.sheet_to_json(sheet) — unusable keys
+            </span>
+          ) : (
+            <div className="flex items-center gap-1" role="tablist" aria-label="Mapped output view">
               <button
                 type="button"
                 role="tab"
-                aria-selected={outputTab === "extracted"}
-                onClick={() => setOutputTab("extracted")}
+                aria-selected={mappedTab === "extracted"}
+                onClick={() => setMappedTab("extracted")}
                 className={`rounded px-2 py-0.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                  outputTab === "extracted"
+                  mappedTab === "extracted"
                     ? "bg-slate-800 text-white"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
@@ -574,10 +500,10 @@ export function InteractiveHeroSheet() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={outputTab === "config"}
-                onClick={() => setOutputTab("config")}
+                aria-selected={mappedTab === "config"}
+                onClick={() => setMappedTab("config")}
                 className={`rounded px-2 py-0.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                  outputTab === "config"
+                  mappedTab === "config"
                     ? "bg-slate-800 text-white"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
@@ -585,33 +511,52 @@ export function InteractiveHeroSheet() {
                 MappingConfig
               </button>
             </div>
+          )}
 
-            <div className="flex items-center gap-2">
-              <span className="text-emerald-400">Live</span>
+          <button
+            type="button"
+            onClick={() => copy(activeJsonText)}
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            aria-label="Copy JSON output"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                <span className="text-emerald-400">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="relative">
+          <pre
+            className={`h-64 w-full overflow-auto p-4 text-[11px] leading-relaxed ${
+              mode === "raw" ? "pb-14" : ""
+            }`}
+          >
+            <code>
+              {mode === "raw" ? renderRawBrokenJson(RAW_SHEET_TO_JSON) : activeJsonText}
+            </code>
+          </pre>
+
+          {mode === "raw" && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent px-3.5 pt-8 pb-3">
               <button
                 type="button"
-                onClick={() => copy(activeJsonText)}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-                aria-label="Copy JSON"
+                onClick={handleApplyMapped}
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 font-sans text-xs font-semibold text-white shadow-lg ring-1 ring-emerald-400/35 transition hover:bg-accent-500 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
               >
-                {copied ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-400" />
-                    <span className="text-emerald-400">Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    <span>Copy</span>
-                  </>
-                )}
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Apply excel-mapping</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
-          </div>
-
-          <pre className="max-h-48 overflow-auto p-3.5 text-[11px] leading-relaxed">
-            <code>{activeJsonText}</code>
-          </pre>
+          )}
         </div>
       </div>
     </div>

@@ -51,12 +51,17 @@ export function InteractiveGridSection({
     let rafId: number | null = null;
     let width = 0;
     let height = 0;
+    let cachedRect = section.getBoundingClientRect();
+
+    const updateRect = () => {
+      cachedRect = section.getBoundingClientRect();
+    };
 
     const resize = () => {
-      const rect = section.getBoundingClientRect();
+      cachedRect = section.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width;
-      height = rect.height;
+      width = cachedRect.width;
+      height = cachedRect.height;
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -65,11 +70,16 @@ export function InteractiveGridSection({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(section);
+    window.addEventListener("scroll", updateRect, { passive: true });
+    window.addEventListener("resize", updateRect, { passive: true });
 
     const isDark = theme === "dark";
 
     const render = (now: number) => {
+      rafId = null;
       ctx.clearRect(0, 0, width, height);
+
+      let hasFading = false;
 
       for (const [key, cell] of litCells.entries()) {
         const isCurrent = key === hoveredKey;
@@ -77,6 +87,9 @@ export function InteractiveGridSection({
         if (!isCurrent && elapsed >= FADE_MS) {
           litCells.delete(key);
           continue;
+        }
+        if (!isCurrent) {
+          hasFading = true;
         }
 
         // Smooth ease-out fade
@@ -99,10 +112,8 @@ export function InteractiveGridSection({
         ctx.strokeRect(x + 0.5, y + 0.5, CELL_W - 1, CELL_H - 1);
       }
 
-      if (litCells.size > 0) {
+      if (hasFading) {
         rafId = window.requestAnimationFrame(render);
-      } else {
-        rafId = null;
       }
     };
 
@@ -114,17 +125,17 @@ export function InteractiveGridSection({
 
     const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
-      const rect = section.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+      const x = e.clientX - cachedRect.left;
+      const y = e.clientY - cachedRect.top;
+      if (x < 0 || y < 0 || x > cachedRect.width || y > cachedRect.height) return;
 
       const col = Math.floor(x / CELL_W);
       const row = Math.floor(y / CELL_H);
       const key = `${col}:${row}`;
-      const now = performance.now();
+      if (key === hoveredKey) return;
 
-      if (hoveredKey && hoveredKey !== key) {
+      const now = performance.now();
+      if (hoveredKey) {
         const prev = litCells.get(hoveredKey);
         if (prev) prev.lastActiveAt = now;
       }
@@ -148,6 +159,8 @@ export function InteractiveGridSection({
 
     return () => {
       ro.disconnect();
+      window.removeEventListener("scroll", updateRect);
+      window.removeEventListener("resize", updateRect);
       section.removeEventListener("pointermove", handlePointerMove);
       section.removeEventListener("pointerleave", handlePointerLeave);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
@@ -167,13 +180,15 @@ export function InteractiveGridSection({
           : "border-b border-slate-200 bg-white text-slate-900"
       } ${className}`}
     >
-      {/* Static rectangular cell gridlines */}
+      {/* Static rectangular cell gridlines with soft bottom dissolve */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage: `linear-gradient(to right, ${gridLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${gridLineColor} 1px, transparent 1px)`,
           backgroundSize: `${CELL_W}px ${CELL_H}px`,
+          maskImage: "linear-gradient(to bottom, black 68%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to bottom, black 68%, transparent 100%)",
         }}
       />
 
@@ -182,6 +197,10 @@ export function InteractiveGridSection({
         ref={canvasRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full"
+        style={{
+          maskImage: "linear-gradient(to bottom, black 68%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to bottom, black 68%, transparent 100%)",
+        }}
       />
 
       {/* Section content */}

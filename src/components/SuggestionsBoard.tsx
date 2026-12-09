@@ -10,6 +10,7 @@ export function SuggestionsBoard() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [website, setWebsite] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -44,9 +45,10 @@ export function SuggestionsBoard() {
 
     const trimmedDescription = description.trim();
     if (trimmedDescription.length < 5) {
-      toast.error("Please share a bit more detail (at least 5 characters).");
+      setDescriptionError("Please share at least 5 characters so we have enough context.");
       return;
     }
+    setDescriptionError(null);
 
     setSubmitting(true);
     try {
@@ -76,28 +78,28 @@ export function SuggestionsBoard() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-6 pt-16 pb-10 sm:pt-20 sm:pb-12">
-      <div className="grid grid-cols-1 items-start gap-10 rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-[0_18px_45px_-22px_rgba(0,0,0,0.45)] backdrop-blur-xs sm:p-9 lg:grid-cols-12">
+    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
         {/* Left: Prompt */}
         <div className="lg:col-span-5">
-          <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 ring-1 ring-accent-500/30">
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-accent-50 text-accent-700 ring-1 ring-accent-200">
             <MessageSquare className="h-5 w-5" aria-hidden="true" />
           </div>
 
-          <h2 className="mt-4 text-balance text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h2 className="mt-4 text-balance text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
             What are your thoughts?
           </h2>
 
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <p className="mt-3 text-sm leading-relaxed text-slate-600">
             Have feedback on Excel Map Studio, an edge-case spreadsheet layout, or an idea for{" "}
-            <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-accent-300">
+            <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs text-slate-800 ring-1 ring-slate-200">
               excel-mapping
             </code>
             ? Fill in a quick note—I read every submission.
           </p>
 
-          <div className="mt-6 flex items-center gap-1.5 border-t border-slate-800 pt-4 text-xs text-slate-400">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-accent-400" aria-hidden="true" />
+          <div className="mt-6 flex items-center gap-1.5 border-t border-slate-200 pt-4 text-xs text-slate-600">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-accent-600" aria-hidden="true" />
             <span>Spreadsheets still never leave your browser—only this message is sent.</span>
           </div>
         </div>
@@ -105,27 +107,31 @@ export function SuggestionsBoard() {
         {/* Right: Restrained 2-Row Spreadsheet Form */}
         <div className="lg:col-span-7">
           {submitted ? (
-            <div className="overflow-hidden rounded-xl border border-accent-200 bg-accent-50/50">
-              <div className="flex items-center justify-between border-b border-accent-200/70 bg-white/80 px-4 py-2 font-mono text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <div
+              role="status"
+              aria-live="polite"
+              className="overflow-hidden rounded-xl border border-accent-200 bg-white shadow-2xs"
+            >
+              <div className="flex items-center justify-between border-b border-accent-200 bg-accent-50 px-4 py-2 font-mono text-[11px] text-slate-600">
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
                   <FileSpreadsheet className="h-3.5 w-3.5 text-accent-600" aria-hidden="true" />
                   feedback.xlsx
                 </span>
-                <span className="text-accent-700">Saved</span>
+                <span className="font-semibold text-accent-700">Saved</span>
               </div>
               <div className="flex flex-col items-start p-6">
-                <div className="flex items-center gap-2 text-sm font-semibold text-accent-900">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-950">
                   <CheckCircle2 className="h-4.5 w-4.5 text-accent-600" aria-hidden="true" />
                   <span>Row appended — thanks for your feedback</span>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-accent-800">
+                <p className="mt-2 text-xs leading-relaxed text-slate-600">
                   Your message has been logged privately for review. Appreciate you taking the time
                   to share your thoughts.
                 </p>
                 <button
                   type="button"
                   onClick={() => setSubmitted(false)}
-                  className="mt-4 rounded-lg border border-accent-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-accent-800 transition hover:bg-accent-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-accent-300 hover:bg-accent-50 hover:text-accent-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                 >
                   Send another note
                 </button>
@@ -133,6 +139,7 @@ export function SuggestionsBoard() {
             </div>
           ) : (
             <form
+              noValidate
               onSubmit={handleSubmit}
               className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
             >
@@ -157,13 +164,13 @@ export function SuggestionsBoard() {
                     feedback.xlsx
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-500">No account required</span>
+                <span className="text-xs text-slate-600">No account required</span>
               </div>
 
               {/* A / B column header strip */}
               <div
                 aria-hidden="true"
-                className="grid grid-cols-[24px_82px_1fr] border-b border-slate-200 bg-slate-100/80 text-center font-mono text-[10px] font-semibold text-slate-500 select-none sm:grid-cols-[28px_144px_1fr]"
+                className="grid grid-cols-[24px_96px_1fr] border-b border-slate-200 bg-slate-100/80 text-center font-mono text-[11px] font-semibold text-slate-600 select-none sm:grid-cols-[28px_144px_1fr]"
               >
                 <div className="border-r border-slate-200 py-1" />
                 <div className="border-r border-slate-200 py-1">A</div>
@@ -171,19 +178,19 @@ export function SuggestionsBoard() {
               </div>
 
               {/* Row 1: Name (optional) */}
-              <div className="grid grid-cols-[24px_82px_1fr] border-b border-slate-200 sm:grid-cols-[28px_144px_1fr]">
+              <div className="grid grid-cols-[24px_96px_1fr] border-b border-slate-200 sm:grid-cols-[28px_144px_1fr]">
                 <div
                   aria-hidden="true"
-                  className="flex items-center justify-center border-r border-slate-200 bg-slate-50 font-mono text-[10px] text-slate-500 tabular-nums select-none"
+                  className="flex items-center justify-center border-r border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-600 tabular-nums select-none"
                 >
                   1
                 </div>
                 <label
                   htmlFor="feedback-name"
-                  className="flex flex-col justify-center border-r border-slate-200 bg-slate-50/50 px-2.5 py-2.5 text-xs font-medium text-slate-700 sm:px-3"
+                  className="flex flex-col justify-center border-r border-slate-200 bg-slate-50/50 px-2.5 py-2.5 text-xs font-medium text-slate-800 sm:px-3"
                 >
                   <span>Name</span>
-                  <span className="text-[10px] font-normal text-slate-500">optional</span>
+                  <span className="text-[11px] font-normal text-slate-600">optional</span>
                 </label>
                 <div className="relative flex items-center bg-white transition-colors focus-within:z-10 focus-within:bg-accent-50/25 focus-within:ring-2 focus-within:ring-accent-500/60 focus-within:ring-inset">
                   <input
@@ -193,25 +200,25 @@ export function SuggestionsBoard() {
                     placeholder="Your name or handle"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="h-full w-full bg-transparent px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none"
+                    className="h-full w-full bg-transparent px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               {/* Row 2: Thoughts (required) */}
-              <div className="grid grid-cols-[24px_82px_1fr] border-b border-slate-200 sm:grid-cols-[28px_144px_1fr]">
+              <div className="grid grid-cols-[24px_96px_1fr] border-b border-slate-200 sm:grid-cols-[28px_144px_1fr]">
                 <div
                   aria-hidden="true"
-                  className="flex items-start justify-center border-r border-slate-200 bg-slate-50 pt-3 font-mono text-[10px] text-slate-500 tabular-nums select-none"
+                  className="flex items-start justify-center border-r border-slate-200 bg-slate-50 pt-3 font-mono text-[11px] text-slate-600 tabular-nums select-none"
                 >
                   2
                 </div>
                 <label
                   htmlFor="feedback-description"
-                  className="flex flex-col border-r border-slate-200 bg-slate-50/50 px-2.5 pt-2.5 pb-3 text-xs font-medium text-slate-700 sm:px-3"
+                  className="flex flex-col border-r border-slate-200 bg-slate-50/50 px-2.5 pt-2.5 pb-3 text-xs font-medium text-slate-800 sm:px-3"
                 >
                   <span>Thoughts</span>
-                  <span className="text-[10px] font-normal text-slate-500">required</span>
+                  <span className="text-[11px] font-normal text-slate-600">required</span>
                 </label>
                 <div className="relative bg-white transition-colors focus-within:z-10 focus-within:bg-accent-50/25 focus-within:ring-2 focus-within:ring-accent-500/60 focus-within:ring-inset">
                   <textarea
@@ -220,20 +227,41 @@ export function SuggestionsBoard() {
                     minLength={5}
                     maxLength={1000}
                     rows={4}
+                    aria-invalid={descriptionError !== null}
+                    aria-describedby={descriptionError ? "feedback-description-error" : undefined}
                     placeholder="Share what worked well, what felt clunky, or what you'd like to see next..."
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="block w-full resize-none bg-transparent px-3 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-500 focus:outline-none"
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      if (descriptionError && e.target.value.trim().length >= 5) {
+                        setDescriptionError(null);
+                      }
+                    }}
+                    className="block w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-500 focus:outline-none"
                   />
+                  {descriptionError && (
+                    <p
+                      id="feedback-description-error"
+                      role="alert"
+                      className="border-t border-rose-100 bg-rose-50/70 px-3 py-1.5 text-xs font-medium text-rose-700"
+                    >
+                      {descriptionError}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Bottom sheet tab + submit strip */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-3.5 py-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 shadow-2xs">
-                  <span className="h-1.5 w-1.5 rounded-full bg-accent-600" aria-hidden="true" />
-                  Feedback
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs font-medium text-slate-700 shadow-2xs">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent-600" aria-hidden="true" />
+                    Feedback
+                  </span>
+                  <span className="font-mono text-xs text-slate-600 tabular-nums">
+                    {description.length} / 1000
+                  </span>
+                </div>
 
                 <button
                   type="submit"
