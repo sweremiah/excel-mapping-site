@@ -2,7 +2,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["excel-mapping"],
+  transpilePackages: ["excel-mapping", "lucide-react"],
   outputFileTracingRoot: path.join(process.cwd()),
   webpack: (config, { isServer }) => {
     config.resolve = config.resolve ?? {};

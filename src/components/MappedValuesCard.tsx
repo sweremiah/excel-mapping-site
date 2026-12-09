@@ -60,14 +60,15 @@ export function MappedValuesCard({
   return (
     <section
       aria-label="Mapped Values"
-      className="flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+      className="flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-300/80 bg-white shadow-xs"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="text-xs font-bold tracking-wide text-slate-800 uppercase">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+          <h2 className="text-xs font-bold tracking-wide text-slate-900 uppercase">
             Mapped Values
           </h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+          <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200 tabular-nums">
             {rules.length}
           </span>
         </div>
@@ -92,15 +93,15 @@ export function MappedValuesCard({
                     onMouseLeave={() => scheduleHover(null)}
                     className={`group relative flex items-center justify-between gap-1 rounded-lg border transition-all duration-200 ease-out ${
                       isPreviewed
-                        ? "border-indigo-300 bg-indigo-50/75 shadow-2xs"
-                        : "border-slate-200/70 bg-slate-50/70 hover:border-indigo-200 hover:bg-indigo-50/50 hover:shadow-2xs"
+                        ? "border-accent-300 bg-accent-50/75 shadow-2xs"
+                        : "border-slate-200/70 bg-slate-50/70 hover:border-accent-200 hover:bg-accent-50/50 hover:shadow-2xs"
                     }`}
                   >
                     <button
                       type="button"
                       aria-pressed={isPreviewed}
                       onClick={() => handleSelectMappedItem(idx)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
+                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
                     >
                       <span
                         className={`h-2.5 w-2.5 shrink-0 rounded-full transition-transform duration-200 ease-out group-hover:scale-125 ${color.dotClass}`}
@@ -124,7 +125,7 @@ export function MappedValuesCard({
                         onClick={() => onDuplicateRule(idx)}
                         aria-label={`Duplicate ${rule.key || "rule"}`}
                         title="Duplicate rule"
-                        className="rounded p-1.5 text-slate-500 transition-colors duration-150 hover:bg-white hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        className="rounded p-1.5 text-slate-500 transition-colors duration-150 hover:bg-white hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>

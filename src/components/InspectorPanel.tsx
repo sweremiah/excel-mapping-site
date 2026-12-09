@@ -125,9 +125,9 @@ export function InspectorPanel({
             onClick={() => setViewMode((m) => (m === "structured" ? "json" : "structured"))}
             aria-label={viewMode === "structured" ? "Switch to JSON view" : "Switch to table view"}
             title={viewMode === "structured" ? "View JSON" : "View Table"}
-            className={`rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
               viewMode === "json"
-                ? "bg-indigo-50 text-indigo-700"
+                ? "bg-accent-50 text-accent-700"
                 : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             }`}
           >
@@ -144,7 +144,7 @@ export function InspectorPanel({
             onClick={() => void handleCopyData()}
             aria-label="Copy preview JSON"
             title={copied ? "Copied" : "Copy preview JSON"}
-            className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
@@ -161,16 +161,16 @@ export function InspectorPanel({
               aria-expanded={optionsOpen}
               aria-label="Extraction options"
               title="Extraction options"
-              className={`relative rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`relative rounded-md p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                 optionsOpen || hasNonDefaultSettings
-                  ? "bg-indigo-50 text-indigo-700"
+                  ? "bg-accent-50 text-accent-700"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               {hasNonDefaultSettings && (
                 <span
-                  className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-indigo-600"
+                  className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-accent-600"
                   aria-hidden="true"
                 />
               )}
@@ -195,7 +195,7 @@ export function InspectorPanel({
                           valueMode: e.target.value as ValueMode,
                         })
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-accent-500 focus:outline-none"
                     >
                       <option value="formatted">Formatted</option>
                       <option value="raw">Raw</option>
@@ -211,7 +211,7 @@ export function InspectorPanel({
                         onChange={(e) =>
                           onChangeSettings({ ...settings, trim: e.target.checked })
                         }
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="rounded border-slate-300 text-accent-600 accent-accent-600 focus:ring-accent-500"
                       />
                     </label>
 
@@ -223,7 +223,7 @@ export function InspectorPanel({
                         onChange={(e) =>
                           onChangeSettings({ ...settings, strict: e.target.checked })
                         }
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="rounded border-slate-300 text-accent-600 accent-accent-600 focus:ring-accent-500"
                       />
                     </label>
 
@@ -238,7 +238,7 @@ export function InspectorPanel({
                             skipHiddenRows: e.target.checked,
                           })
                         }
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="rounded border-slate-300 text-accent-600 accent-accent-600 focus:ring-accent-500"
                       />
                     </label>
                   </div>
@@ -252,7 +252,7 @@ export function InspectorPanel({
             onClick={onClose}
             aria-label="Close Live Preview"
             title="Close"
-            className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

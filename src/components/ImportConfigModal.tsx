@@ -110,7 +110,7 @@ export function ImportConfigModal({ isOpen, onClose, onImport }: ImportConfigMod
             value={rawJson}
             onChange={(e) => setRawJson(e.target.value)}
             placeholder='{"specVersion": 1, "sheet": null, "mappings": [...]}'
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-accent-500 focus:bg-white focus:outline-none"
           />
 
           {parseError && (
@@ -146,7 +146,7 @@ export function ImportConfigModal({ isOpen, onClose, onImport }: ImportConfigMod
             type="button"
             onClick={handleValidateAndImport}
             disabled={!rawJson.trim()}
-            className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-md bg-accent-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-700 disabled:opacity-50"
           >
             Validate & Import
           </button>

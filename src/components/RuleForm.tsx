@@ -78,7 +78,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
             <button
               type="button"
               onClick={handleNormalizeKey}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-600 hover:text-accent-700"
             >
               <Wand2 className="h-3 w-3" />
               Fix to snake_case
@@ -105,7 +105,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
               !keyValid && rule.key.trim().length > 0 ? "pr-16" : "pr-2.5"
             } ${
               keyValid
-                ? "border-slate-200 bg-white text-slate-900 focus:border-indigo-500 focus-visible:ring-indigo-500/30"
+                ? "border-slate-200 bg-white text-slate-900 focus:border-accent-500 focus-visible:ring-accent-500/30"
                 : "border-rose-300 bg-rose-50/40 text-rose-900 focus:border-rose-500 focus-visible:ring-rose-500/30"
             }`}
           />
@@ -153,9 +153,9 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                         : { occurrence: value },
                     )
                   }
-                  className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                     active
-                      ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-indigo-200"
+                      ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
                       : "font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                   }`}
                 >
@@ -204,9 +204,9 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                       aria-pressed={active}
                       title={desc}
                       onClick={() => update({ rangeType: value })}
-                      className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                         active
-                          ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-indigo-200"
+                          ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
                           : "font-medium text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
                       }`}
                     >
@@ -234,7 +234,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                   value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
                   onChange={(e) => onChange({ ...rule, rangeValue: e.target.value })}
                   placeholder="e.g. Grand Total:"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
                 {searchResolution?.status === "found" && (
                   <p
@@ -324,9 +324,9 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     aria-pressed={active}
                     title={desc}
                     onClick={() => update({ direction: value })}
-                    className={`inline-flex items-center justify-center gap-1 rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`inline-flex items-center justify-center gap-1 rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                       active
-                        ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-indigo-200"
+                        ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
                         : "font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                     }`}
                   >
@@ -354,7 +354,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                   ? "Header Cell (A1)"
                   : "Header Range (A1)"}
             </label>
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700 ring-1 ring-accent-200">
               <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
               Linked to Grid
             </span>
@@ -375,7 +375,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 onChange({ ...rule, header: { start, end: start } });
               }}
               placeholder="A1"
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
             />
           ) : (
             <div className="grid grid-cols-2 gap-2">
@@ -393,7 +393,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     onChange({ ...rule, header: { start, end } });
                   }}
                   placeholder="A1"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               </div>
               <div>
@@ -409,7 +409,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     onChange({ ...rule, header: { start: rule.header?.start ?? end, end } });
                   }}
                   placeholder="D1"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               </div>
             </div>
@@ -428,7 +428,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
               id="range-type-select"
               value={rule.rangeType ?? "untilBlank"}
               onChange={(e) => update({ rangeType: e.target.value as RangeType })}
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
             >
               <option value="untilBlank">Until Blank</option>
               <option value="untilValue">Until Text</option>
@@ -453,7 +453,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                   onChange({ ...rule, rangeValue: Number.isNaN(num) ? null : num });
                 }}
                 placeholder="e.g. 5"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
               />
             </div>
           )}
@@ -469,7 +469,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
                 onChange={(e) => onChange({ ...rule, rangeValue: e.target.value })}
                 placeholder="e.g. Subtotal"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
               />
             </div>
           )}
@@ -491,7 +491,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     onChange({ ...rule, rangeValue: Number.isNaN(num) ? null : num });
                   }}
                   placeholder="e.g. 20"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               ) : (
                 <input
@@ -502,7 +502,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     onChange({ ...rule, rangeValue: e.target.value.toUpperCase().trim() })
                   }
                   placeholder="e.g. F"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               )}
             </div>
@@ -512,13 +512,13 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
 
       {/* Continuous Column Fields (Optional Alias Mapping) */}
       {rule.occurrence === "continuous" && (
-        <div className="space-y-2 rounded-lg border border-indigo-200/70 bg-indigo-50/35 p-2.5">
+        <div className="space-y-2 rounded-lg border border-accent-200/70 bg-accent-50/35 p-2.5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-              <Columns3 className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+              <Columns3 className="h-3.5 w-3.5 text-accent-600" aria-hidden="true" />
               Column Fields
               {rule.columns && rule.columns.length > 0 && (
-                <span className="rounded-full bg-indigo-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-indigo-700">
+                <span className="rounded-full bg-accent-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-accent-700">
                   {rule.columns.length}
                 </span>
               )}
@@ -533,14 +533,14 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                     onChange({ ...rule, columns: cols });
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-45"
                 title={
                   grid
                     ? "Auto-fill snake_case column keys from header cells"
                     : "Upload a sheet first to auto-fill from cells"
                 }
               >
-                <Sparkles className="h-3 w-3 text-indigo-500" aria-hidden="true" />
+                <Sparkles className="h-3 w-3 text-accent-500" aria-hidden="true" />
                 Auto-fill
               </button>
               {rule.columns && rule.columns.length > 0 && (
@@ -548,7 +548,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                   type="button"
                   onClick={() => onChange({ ...rule, columns: null })}
                   aria-label="Clear custom column definitions"
-                  className="rounded p-1 text-slate-500 hover:bg-white hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="rounded p-1 text-slate-500 hover:bg-white hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   title="Clear custom column definitions"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -560,7 +560,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
           <button
             type="button"
             onClick={() => setColumnsModalOpen(true)}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-accent-200 bg-white px-3 py-2 text-xs font-semibold text-accent-700 shadow-2xs transition hover:border-accent-300 hover:bg-accent-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1"
           >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
@@ -580,7 +580,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 >
                   {col.key}
                   {col.labels.length > 1 && (
-                    <span className="text-[9px] text-indigo-600">+{col.labels.length - 1}</span>
+                    <span className="text-[9px] text-accent-600">+{col.labels.length - 1}</span>
                   )}
                 </span>
               ))}

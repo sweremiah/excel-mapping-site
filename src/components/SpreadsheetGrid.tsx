@@ -399,7 +399,7 @@ export function SpreadsheetGrid({
             className={`inline-flex items-center justify-center rounded border p-1 transition ${
               mappingSidebarOpen
                 ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                : "border-accent-200 bg-accent-50 text-accent-700 hover:bg-accent-100"
             }`}
           >
             <PanelLeft className="h-3.5 w-3.5" />
@@ -471,7 +471,7 @@ export function SpreadsheetGrid({
             className={`inline-flex items-center justify-center rounded border p-1 transition ${
               inspectorOpen
                 ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                : "border-accent-200 bg-accent-50 text-accent-700 hover:bg-accent-100"
             }`}
           >
             <PanelRight className="h-3.5 w-3.5" />
@@ -521,7 +521,7 @@ export function SpreadsheetGrid({
                 <div
                   key={col}
                   className={`absolute top-0 flex items-center justify-center border-r border-slate-200 font-mono ${
-                    isInPreview ? "bg-indigo-100 text-indigo-700" : ""
+                    isInPreview ? "bg-accent-100 text-accent-700" : ""
                   }`}
                   style={{
                     left: ROW_GUTTER_WIDTH + virtualCol.start,
@@ -558,7 +558,7 @@ export function SpreadsheetGrid({
                 <div
                   className={`sticky left-0 z-20 flex shrink-0 items-center justify-center gap-0.5 border-r border-b border-slate-200 font-mono text-[11px] ${
                     isRowInPreview
-                      ? "bg-indigo-100 font-semibold text-indigo-700"
+                      ? "bg-accent-100 font-semibold text-accent-700"
                       : "bg-slate-100 text-slate-500"
                   }`}
                   style={{ width: ROW_GUTTER_WIDTH, height: ROW_HEIGHT }}
@@ -709,7 +709,7 @@ export function SpreadsheetGrid({
                             width: Math.max(spanCols * COL_WIDTH, COL_WIDTH),
                             height: Math.max(spanRows * ROW_HEIGHT, ROW_HEIGHT),
                           }}
-                          className="absolute top-0 left-0 z-40 cursor-text border-0 bg-white px-2 text-[12px] text-slate-900 shadow-md ring-2 ring-indigo-500 select-text focus:outline-none"
+                          className="absolute top-0 left-0 z-40 cursor-text border-0 bg-white px-2 text-[12px] text-slate-900 shadow-md ring-2 ring-accent-500 select-text focus:outline-none"
                         />
                       ) : isMergeOrigin && (spanCols > 1 || spanRows > 1) ? (
                         <div
@@ -770,7 +770,7 @@ export function SpreadsheetGrid({
                             }`}
                             title="Drag border to resize header range"
                           >
-                            <span className="h-full w-0.5 rounded-full bg-transparent transition-colors group-hover/edge:bg-indigo-600" />
+                            <span className="h-full w-0.5 rounded-full bg-transparent transition-colors group-hover/edge:bg-accent-600" />
                           </div>
                         )}
                       {isContinuousResizeTarget &&
@@ -787,7 +787,7 @@ export function SpreadsheetGrid({
                             className="group/edge absolute top-0 -left-1 z-30 flex h-full w-2 cursor-ew-resize items-center justify-center"
                             title="Drag border to resize header range"
                           >
-                            <span className="h-full w-0.5 rounded-full bg-transparent transition-colors group-hover/edge:bg-indigo-600" />
+                            <span className="h-full w-0.5 rounded-full bg-transparent transition-colors group-hover/edge:bg-accent-600" />
                           </div>
                         )}
                       {isContinuousResizeTarget &&
@@ -811,7 +811,7 @@ export function SpreadsheetGrid({
                             }`}
                             title="Drag border to resize header range"
                           >
-                            <span className="h-0.5 w-full rounded-full bg-transparent transition-colors group-hover/edge:bg-indigo-600" />
+                            <span className="h-0.5 w-full rounded-full bg-transparent transition-colors group-hover/edge:bg-accent-600" />
                           </div>
                         )}
                       {isContinuousResizeTarget &&
@@ -828,7 +828,7 @@ export function SpreadsheetGrid({
                             className="group/edge absolute -top-1 left-0 z-30 flex h-2 w-full cursor-ns-resize items-center justify-center"
                             title="Drag border to resize header range"
                           >
-                            <span className="h-0.5 w-full rounded-full bg-transparent transition-colors group-hover/edge:bg-indigo-600" />
+                            <span className="h-0.5 w-full rounded-full bg-transparent transition-colors group-hover/edge:bg-accent-600" />
                           </div>
                         )}
 
@@ -846,7 +846,7 @@ export function SpreadsheetGrid({
                             color: nextRuleColor.badgeText,
                             ...(spanCols > 1 ? { left: spanCols * COL_WIDTH - 10 } : {}),
                           }}
-                          className={`absolute -top-2.5 z-30 flex h-5 w-5 items-center justify-center rounded-full shadow-md ring-2 ring-white transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                          className={`absolute -top-2.5 z-30 flex h-5 w-5 items-center justify-center rounded-full shadow-md ring-2 ring-white transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                             spanCols > 1 ? "" : "-right-2.5"
                           }`}
                           title={`Use ${pendingRangeLabel ?? "selection"} as header`}

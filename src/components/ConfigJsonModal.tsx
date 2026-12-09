@@ -51,7 +51,7 @@ export function ConfigJsonModal({
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <FileJson className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+            <FileJson className="h-4 w-4 text-accent-600" aria-hidden="true" />
             <div>
               <h3 id="config-json-modal-title" className="text-sm font-bold text-slate-900">
                 Download JSON
@@ -66,7 +66,7 @@ export function ConfigJsonModal({
             type="button"
             onClick={onClose}
             aria-label="Close Config JSON modal"
-            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -98,7 +98,7 @@ export function ConfigJsonModal({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs ring-1 ring-slate-200 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs ring-1 ring-slate-200 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />

@@ -39,7 +39,7 @@ export default function AppError({ error, reset }: GlobalErrorProps) {
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-700"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Try Again</span>

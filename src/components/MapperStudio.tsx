@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   extractFromGrid,
   formatA1Ref,
@@ -39,7 +40,11 @@ import { InspectorPanel, type ExtractionSettings } from "./InspectorPanel";
 import { MappedValuesCard } from "./MappedValuesCard";
 import { RulesSidebar } from "./RulesSidebar";
 import { SpreadsheetGrid, type RuleOverlay } from "./SpreadsheetGrid";
+import { SpreadsheetLoadingState } from "./SpreadsheetLoadingState";
 import { TopBar } from "./TopBar";
+
+const STUDIO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const MIN_LOADING_MS = 550;
 
 export function MapperStudio() {
   const samples = useMemo(() => createSampleWorkbooks(), []);
@@ -48,6 +53,9 @@ export function MapperStudio() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [activeSheet, setActiveSheet] = useState<string>("");
   const [sheetNameInput, setSheetNameInput] = useState<string>("");
+  const [isLoadingWorkbook, setIsLoadingWorkbook] = useState<boolean>(false);
+  const [loadingFileName, setLoadingFileName] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const {
     rules,
@@ -310,10 +318,24 @@ export function MapperStudio() {
   // File upload handler
   const handleUploadFile = useCallback(
     async (file: File) => {
+      const seq = ++loadSeqRef.current;
+      const startedAt = Date.now();
       setUploadError(null);
+      setLoadingFileName(file.name);
+      setIsLoadingWorkbook(true);
+
       try {
+        // Yield briefly so the loading state paints before synchronous parsing
+        await new Promise((resolve) => window.setTimeout(resolve, 40));
         const buffer = await file.arrayBuffer();
         const parsed = parseWorkbook(new Uint8Array(buffer));
+
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < MIN_LOADING_MS) {
+          await new Promise((resolve) => window.setTimeout(resolve, MIN_LOADING_MS - elapsed));
+        }
+        if (loadSeqRef.current !== seq) return;
+
         setWorkbook(parsed);
         setFileName(file.name);
         const preferred = sheetNameInput.trim();
@@ -325,6 +347,7 @@ export function MapperStudio() {
           setSheetNameInput(firstSheet);
         }
       } catch (err) {
+        if (loadSeqRef.current !== seq) return;
         if (err instanceof LimitExceededError) {
           setUploadError(
             `File exceeded ${err.limit} limit (${err.actual.toLocaleString()} > ${err.max.toLocaleString()}).`,
@@ -333,6 +356,11 @@ export function MapperStudio() {
           setUploadError(`Unsupported or corrupted spreadsheet: ${err.message}`);
         } else {
           setUploadError(err instanceof Error ? err.message : "Could not parse spreadsheet.");
+        }
+      } finally {
+        if (loadSeqRef.current === seq) {
+          setIsLoadingWorkbook(false);
+          setLoadingFileName(null);
         }
       }
     },
@@ -344,17 +372,26 @@ export function MapperStudio() {
     (sampleId: string) => {
       const found = samples.find((s) => s.id === sampleId);
       if (!found) return;
+      const seq = ++loadSeqRef.current;
       setUploadError(null);
-      setWorkbook(found.workbook);
-      setFileName(found.fileName);
-      const firstSheet = found.workbook.sheets[0]!;
-      setActiveSheet(firstSheet);
-      setSheetNameInput(firstSheet);
-      setPendingSelection(null);
-      setDraftRule(null);
-      setEditingRuleIndex(null);
-      setPreviewedRuleIndex(null);
-      replaceAllRules([...found.starterConfig.mappings], null);
+      setLoadingFileName(found.fileName);
+      setIsLoadingWorkbook(true);
+
+      window.setTimeout(() => {
+        if (loadSeqRef.current !== seq) return;
+        setWorkbook(found.workbook);
+        setFileName(found.fileName);
+        const firstSheet = found.workbook.sheets[0]!;
+        setActiveSheet(firstSheet);
+        setSheetNameInput(firstSheet);
+        setPendingSelection(null);
+        setDraftRule(null);
+        setEditingRuleIndex(null);
+        setPreviewedRuleIndex(null);
+        replaceAllRules([...found.starterConfig.mappings], null);
+        setIsLoadingWorkbook(false);
+        setLoadingFileName(null);
+      }, MIN_LOADING_MS);
     },
     [samples, replaceAllRules],
   );
@@ -580,10 +617,13 @@ export function MapperStudio() {
     [importModalOpen, configModalOpen, pendingSelection],
   );
 
+  const showWorkspacePanels = workbook !== null && !isLoadingWorkbook;
+
   return (
+    <MotionConfig reducedMotion="user">
     <div
       id="workspace-top"
-      className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900"
+      className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-200/70 text-slate-900"
       onMouseDown={handleWorkspaceMouseDown}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
@@ -597,7 +637,9 @@ export function MapperStudio() {
       onDrop={handleDrop}
     >
       <TopBar
+        fileName={fileName}
         hasRules={rules.length > 0}
+        onUploadFile={(f) => void handleUploadFile(f)}
         onOpenImportModal={() => setImportModalOpen(true)}
         onResetRules={handleResetRules}
       />
@@ -620,61 +662,82 @@ export function MapperStudio() {
 
       {/* Single-Viewport Studio Workspace: Left (Mapping) · Center (Excel) · Right (Live Preview & JSON when loaded) */}
       <main className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
-        {/* Left Side: Mapping Section */}
-        {mappingSidebarOpen && (
-          <RulesSidebar
-            grid={grid}
-            draftRule={draftRule}
-            isEditingExisting={editingRuleIndex !== null}
-            canCommitDraft={canCommitDraft}
-            draftIssues={draftIssues}
-            pendingSelectionLabel={pendingSelectionLabel}
-            onStartNewDraft={handleStartNewDraft}
-            onUpdateDraft={setDraftRule}
-            onCommitDraft={handleCommitDraft}
-            onCancelDraft={handleCancelDraft}
-          />
-        )}
+        {/* Left Side: Mapping Section (hidden until a spreadsheet is loaded) */}
+        <AnimatePresence initial={false}>
+          {showWorkspacePanels && mappingSidebarOpen && (
+            <motion.div
+              key="mapping-sidebar"
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.36, ease: STUDIO_EASE }}
+              className="flex h-full min-h-0 shrink-0"
+            >
+              <RulesSidebar
+                grid={grid}
+                draftRule={draftRule}
+                isEditingExisting={editingRuleIndex !== null}
+                canCommitDraft={canCommitDraft}
+                draftIssues={draftIssues}
+                pendingSelectionLabel={pendingSelectionLabel}
+                onStartNewDraft={handleStartNewDraft}
+                onUpdateDraft={setDraftRule}
+                onCommitDraft={handleCommitDraft}
+                onCancelDraft={handleCancelDraft}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Center: Excel Section (hidden until a sheet is uploaded or sample chosen) */}
+        {/* Center: Excel Section (loading state while parsing, empty state before upload) */}
         <section className="min-w-0 flex-1">
-          {grid ? (
-            <SpreadsheetGrid
-              grid={grid}
-              overlays={overlays}
-              nextRuleColorIndex={rules.length}
-              selectedRuleIndex={draftTargetIndex}
-              selectedRuleOccurrence={draftRule?.occurrence ?? null}
-              selectedRuleDirection={draftRule?.direction ?? null}
-              selectedRuleHeaderRange={selectedRuleHeaderRange}
-              pendingSelection={pendingSelection}
-              hoveredRuleIndex={hoveredRuleIndex}
-              canUndo={canUndo}
-              canRedo={canRedo}
-              mappingSidebarOpen={mappingSidebarOpen}
-              inspectorOpen={inspectorOpen}
-              onToggleMappingSidebar={() => setMappingSidebarOpen((open) => !open)}
-              onToggleInspector={() => setInspectorOpen((open) => !open)}
-              onUndo={() => {
-                setDraftRule(null);
-                setEditingRuleIndex(null);
-                handleUndo();
-              }}
-              onRedo={() => {
-                setDraftRule(null);
-                setEditingRuleIndex(null);
-                handleRedo();
-              }}
-              onCreateRuleFromPending={handleCreateRuleFromPending}
-              onSelectRange={handleSelectRange}
-              onMoveSelectedHeader={handleMoveSelectedHeader}
-              onFocusRule={(idx) => {
-                if (idx < rules.length) {
-                  handleOpenExistingRule(idx);
-                  setPreviewedRuleIndex(idx);
-                }
-              }}
-            />
+          {isLoadingWorkbook ? (
+            <SpreadsheetLoadingState fileName={loadingFileName} />
+          ) : grid ? (
+            <motion.div
+              key={`grid-${fileName ?? "sheet"}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: STUDIO_EASE }}
+              className="h-full min-h-0"
+            >
+              <SpreadsheetGrid
+                grid={grid}
+                overlays={overlays}
+                nextRuleColorIndex={rules.length}
+                selectedRuleIndex={draftTargetIndex}
+                selectedRuleOccurrence={draftRule?.occurrence ?? null}
+                selectedRuleDirection={draftRule?.direction ?? null}
+                selectedRuleHeaderRange={selectedRuleHeaderRange}
+                pendingSelection={pendingSelection}
+                hoveredRuleIndex={hoveredRuleIndex}
+                canUndo={canUndo}
+                canRedo={canRedo}
+                mappingSidebarOpen={mappingSidebarOpen}
+                inspectorOpen={inspectorOpen}
+                onToggleMappingSidebar={() => setMappingSidebarOpen((open) => !open)}
+                onToggleInspector={() => setInspectorOpen((open) => !open)}
+                onUndo={() => {
+                  setDraftRule(null);
+                  setEditingRuleIndex(null);
+                  handleUndo();
+                }}
+                onRedo={() => {
+                  setDraftRule(null);
+                  setEditingRuleIndex(null);
+                  handleRedo();
+                }}
+                onCreateRuleFromPending={handleCreateRuleFromPending}
+                onSelectRange={handleSelectRange}
+                onMoveSelectedHeader={handleMoveSelectedHeader}
+                onFocusRule={(idx) => {
+                  if (idx < rules.length) {
+                    handleOpenExistingRule(idx);
+                    setPreviewedRuleIndex(idx);
+                  }
+                }}
+              />
+            </motion.div>
           ) : (
             <EmptyWorkbookState
               onUploadFile={(f) => void handleUploadFile(f)}
@@ -684,15 +747,21 @@ export function MapperStudio() {
         </section>
 
         {/* Right Side: Sheet Field + Mapped Values + Download JSON CTA + Conditional Live Preview */}
-        {workbook !== null && inspectorOpen && (
-          <aside
-            aria-label="Sheet, Mapped Values, and Live Preview"
-            className="flex h-full min-h-0 w-[340px] shrink-0 flex-col gap-3 xl:w-[370px]"
-          >
+        <AnimatePresence initial={false}>
+          {showWorkspacePanels && inspectorOpen && (
+            <motion.aside
+              key="inspector-sidebar"
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 24 }}
+              transition={{ duration: 0.36, delay: 0.04, ease: STUDIO_EASE }}
+              aria-label="Sheet, Mapped Values, and Live Preview"
+              className="flex h-full min-h-0 w-[340px] shrink-0 flex-col gap-3 xl:w-[370px]"
+            >
             {/* Editable Sheet Field */}
             <div
               data-keep-selection="true"
-              className="shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-2xs"
+              className="shrink-0 rounded-xl border border-slate-300/80 bg-white px-3.5 py-2.5 shadow-xs"
             >
               <label
                 htmlFor="sheet-name-input"
@@ -713,7 +782,7 @@ export function MapperStudio() {
                     }
                   }}
                   placeholder="Sheet name"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
                 />
                 {workbook.sheets.length > 1 && (
                   <select
@@ -724,7 +793,7 @@ export function MapperStudio() {
                       setActiveSheet(nextSheet);
                       setSheetNameInput(nextSheet);
                     }}
-                    className="max-w-[130px] shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="max-w-[130px] shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
                   >
                     {workbook.sheets.map((name) => (
                       <option key={name} value={name}>
@@ -780,7 +849,11 @@ export function MapperStudio() {
                   ? "Review, copy, or download JSON configuration"
                   : "Add at least one mapped value first"
               }
-              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-600/45 disabled:shadow-none"
+              className={`flex w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                rules.length > 0
+                  ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:bg-emerald-800"
+                  : "cursor-not-allowed bg-slate-200 text-slate-500 shadow-none"
+              }`}
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               <span>Download JSON</span>
@@ -799,15 +872,16 @@ export function MapperStudio() {
                 onClose={() => setPreviewedRuleIndex(null)}
               />
             )}
-          </aside>
-        )}
+            </motion.aside>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Drag-and-Drop Overlay */}
       {isDraggingFile && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-indigo-950/35 backdrop-blur-xs">
-          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-indigo-400 bg-white px-10 py-8 shadow-2xl">
-            <Upload className="h-8 w-8 text-indigo-600" />
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-accent-950/35 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-accent-400 bg-white px-10 py-8 shadow-2xl">
+            <Upload className="h-8 w-8 text-accent-600" />
             <p className="text-sm font-bold text-slate-900">Drop your Excel or CSV file here</p>
             <p className="text-xs text-slate-500">Parsed locally in your browser — never uploaded</p>
           </div>
@@ -829,5 +903,6 @@ export function MapperStudio() {
         onClose={() => setConfigModalOpen(false)}
       />
     </div>
+    </MotionConfig>
   );
 }

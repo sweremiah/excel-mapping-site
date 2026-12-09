@@ -38,19 +38,22 @@ export function RulesSidebar({
     >
       <section
         aria-label="Mapping Section"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-300/80 bg-white shadow-xs"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5">
-          <h2 className="text-xs font-bold tracking-wide text-slate-800 uppercase">
-            Mapping Section
-          </h2>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3.5 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-accent-600" aria-hidden="true" />
+            <h2 className="text-xs font-bold tracking-wide text-slate-900 uppercase">
+              Mapping Section
+            </h2>
+          </div>
           {draftRule && (
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                 isEditingExisting
                   ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-                  : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
+                  : "bg-accent-50 text-accent-700 ring-1 ring-accent-200"
               }`}
             >
               {isEditingExisting ? "Editing" : "New"}
@@ -89,7 +92,7 @@ export function RulesSidebar({
                 <button
                   type="button"
                   onClick={onCancelDraft}
-                  className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1"
                 >
                   Cancel
                 </button>
@@ -97,7 +100,7 @@ export function RulesSidebar({
                   type="button"
                   disabled={!canCommitDraft}
                   onClick={onCommitDraft}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition duration-200 ease-out hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition duration-200 ease-out hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
                 >
                   {isEditingExisting ? (
                     <>
@@ -124,7 +127,7 @@ export function RulesSidebar({
                 type="button"
                 onClick={onStartNewDraft}
                 disabled={!grid}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition duration-200 ease-out hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition duration-200 ease-out hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>
