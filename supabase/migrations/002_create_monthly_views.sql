@@ -16,24 +16,35 @@ alter table public.monthly_views
 
 alter table public.monthly_views enable row level security;
 
--- Atomic monthly views increment RPC used by /api/views
+-- Read-only aggregate RPC (works with service_role OR anon key without exposing raw table)
+create or replace function public.get_total_views()
+returns bigint
+language sql
+security definer
+set search_path = public
+as $$
+  select coalesce(sum(views), 0)::bigint from public.monthly_views;
+$$;
+
+-- Atomic monthly views increment RPC used by /api/views (returns all-time total)
 create or replace function public.increment_monthly_views(target_month text)
 returns bigint
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
-  new_count bigint;
+  total_views bigint;
 begin
   insert into public.monthly_views (month, views, updated_at)
   values (target_month, 1, now())
   on conflict (month)
   do update set
     views = public.monthly_views.views + 1,
-    updated_at = now()
-  returning views into new_count;
+    updated_at = now();
 
-  return new_count;
+  select coalesce(sum(views), 0)::bigint into total_views from public.monthly_views;
+  return total_views;
 end;
 $$;
 
@@ -42,6 +53,7 @@ create or replace function public.increment_apply_clicks(target_month text, delt
 returns bigint
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   safe_delta integer := greatest(1, least(coalesce(delta, 1), 50));
@@ -64,6 +76,7 @@ create or replace function public.increment_studio_uploads(target_month text, de
 returns bigint
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   safe_delta integer := greatest(1, least(coalesce(delta, 1), 50));
@@ -80,3 +93,9 @@ begin
   return new_count;
 end;
 $$;
+
+-- Allow API execution whether using service_role or anon key
+grant execute on function public.get_total_views() to anon, authenticated, service_role;
+grant execute on function public.increment_monthly_views(text) to anon, authenticated, service_role;
+grant execute on function public.increment_apply_clicks(text, integer) to anon, authenticated, service_role;
+grant execute on function public.increment_studio_uploads(text, integer) to anon, authenticated, service_role;
