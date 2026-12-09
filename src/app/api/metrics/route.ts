@@ -24,8 +24,12 @@ function isSameOriginRequest(request: Request): boolean {
   if (!origin) return true;
 
   try {
-    const reqUrl = new URL(request.url);
-    return origin === reqUrl.origin;
+    const originHost = new URL(origin).host;
+    const expectedHost =
+      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      request.headers.get("host") ||
+      new URL(request.url).host;
+    return originHost === expectedHost;
   } catch {
     return false;
   }

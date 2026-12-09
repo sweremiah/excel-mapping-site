@@ -22,14 +22,28 @@ function isSameOriginRequest(request: Request): boolean {
   if (!origin) return true;
 
   try {
-    const reqUrl = new URL(request.url);
-    return origin === reqUrl.origin;
+    const originHost = new URL(origin).host;
+    const expectedHost =
+      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      request.headers.get("host") ||
+      new URL(request.url).host;
+    return originHost === expectedHost;
   } catch {
     return false;
   }
 }
 
-async function getAllTimeViews(supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>): Promise<number | null> {
+async function getAllTimeViews(
+  supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
+): Promise<number | null> {
+  // Prefer security-definer RPC so it works with both service_role and anon keys
+  const rpcRes = await supabase.rpc("get_total_views");
+  if (!rpcRes.error && rpcRes.data !== null && rpcRes.data !== undefined) {
+    const total = typeof rpcRes.data === "number" ? rpcRes.data : Number(rpcRes.data);
+    if (Number.isFinite(total)) return total;
+  }
+
+  // Fallback to direct table select (for service_role if RPC wasn't migrated yet)
   const { data, error } = await supabase.from("monthly_views").select("views");
   if (error) {
     console.error("[/api/views] Supabase sum error:", error.message);
@@ -108,8 +122,8 @@ export async function POST(request: Request) {
     }
 
     const totalViews = await getAllTimeViews(supabase);
-    const fallbackViews = typeof data === "number" ? data : Number(data);
-    const views = totalViews ?? (Number.isFinite(fallbackViews) ? fallbackViews : null);
+    const rpcViews = typeof data === "number" ? data : Number(data);
+    const views = totalViews ?? (Number.isFinite(rpcViews) ? rpcViews : null);
 
     return NextResponse.json(
       {
