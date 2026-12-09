@@ -18,8 +18,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       excel-mapping:
-        specifier: link:../excel-map-lib/packages/core
-        version: link:../excel-map-lib/packages/core
+        specifier: npm:@jeremiahmanalang/excel-mapping@^0.2.0
+        version: '@jeremiahmanalang/excel-mapping@0.2.0'
       framer-motion:
         specifier: ^15.0.1
         version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -228,6 +228,11 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@jeremiahmanalang/excel-mapping@0.2.0':
+    resolution: {integrity: sha512-XAF6mMXVCrRXl5Ji+8lIacq2t9bm1+s6zWtlp4GMT7Csg6EliFJHmdR61VkQbbL8voF6cmtYBC5HuzPJSdOyOw==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -716,6 +721,9 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
@@ -831,6 +839,10 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.6':
     optional: true
+
+  '@jeremiahmanalang/excel-mapping@0.2.0':
+    dependencies:
+      zod: 4.6.7
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -1208,3 +1220,5 @@ snapshots:
   typescript@5.9.3: {}
 
   undici-types@6.21.0: {}
+
+  zod@4.6.7: {}

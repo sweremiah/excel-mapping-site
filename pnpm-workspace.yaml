@@ -1,0 +1,2 @@
+minimumReleaseAgeExclude:
+  - '@jeremiahmanalang/excel-mapping@0.2.0'
