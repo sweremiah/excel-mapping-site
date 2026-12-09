@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   extractFromGrid,
+  formatA1Ref,
   LimitExceededError,
   normalizeRange,
   parseCellAddress,
@@ -19,45 +21,41 @@ import {
   type ParsedWorkbook,
   type ValidationIssue,
 } from "excel-mapping";
-import { AlertCircle, Upload, X } from "lucide-react";
+import { AlertCircle, Download, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 import { getRuleColor } from "@/lib/colors";
-import {
-  clearAutosaveConfig,
-  deleteNamedDraft,
-  listNamedDrafts,
-  loadAutosaveConfig,
-  saveAutosaveConfig,
-  saveNamedDraft,
-  type SavedDraft,
-} from "@/lib/drafts";
 import {
   applySelectionToRule,
   buildRuleFromSelection,
   makeUniqueKey,
   moveRuleHeader,
+  snapSelectionToHeader,
 } from "@/lib/ruleHelpers";
 import { createSampleWorkbooks } from "@/lib/samples";
-import { useClipboard } from "@/lib/useClipboard";
 import { useRulesHistory } from "@/lib/useRulesHistory";
-import { DraftsModal } from "./DraftsModal";
+import { ConfigJsonModal } from "./ConfigJsonModal";
+import { EmptyWorkbookState } from "./EmptyWorkbookState";
 import { ImportConfigModal } from "./ImportConfigModal";
 import { InspectorPanel, type ExtractionSettings } from "./InspectorPanel";
+import { MappedValuesCard } from "./MappedValuesCard";
 import { RulesSidebar } from "./RulesSidebar";
 import { SpreadsheetGrid, type RuleOverlay } from "./SpreadsheetGrid";
+import { SpreadsheetLoadingState } from "./SpreadsheetLoadingState";
 import { TopBar } from "./TopBar";
+
+const STUDIO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const MIN_LOADING_MS = 550;
 
 export function MapperStudio() {
   const samples = useMemo(() => createSampleWorkbooks(), []);
-  const initialSample = samples[0]!;
 
-  const [workbook, setWorkbook] = useState<ParsedWorkbook>(initialSample.workbook);
-  const [fileName, setFileName] = useState<string>(initialSample.fileName);
-  const [activeSampleId, setActiveSampleId] = useState<string | null>(initialSample.id);
-  const [activeSheet, setActiveSheet] = useState<string>(initialSample.workbook.sheets[0]!);
-  const [sheetSelectorMode, setSheetSelectorMode] = useState<"name" | "index" | "default">(
-    "name",
-  );
-  const [sheetOverride, setSheetOverride] = useState<string | number | null>(null);
+  const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [activeSheet, setActiveSheet] = useState<string>("");
+  const [sheetNameInput, setSheetNameInput] = useState<string>("");
+  const [isLoadingWorkbook, setIsLoadingWorkbook] = useState<boolean>(false);
+  const [loadingFileName, setLoadingFileName] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const {
     rules,
@@ -69,16 +67,15 @@ export function MapperStudio() {
     selectRule: setSelectedRuleIndex,
     undo: handleUndo,
     redo: handleRedo,
-  } = useRulesHistory([...initialSample.starterConfig.mappings], 0);
+  } = useRulesHistory([], null);
 
   const [hoveredRuleIndex, setHoveredRuleIndex] = useState<number | null>(null);
   const [pendingSelection, setPendingSelection] = useState<{
     anchor: CellAddress;
     focus: CellAddress;
   } | null>(null);
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
-  const { copied: copiedConfig, copy: copyToClipboard } = useClipboard();
+  const [mappingSidebarOpen, setMappingSidebarOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
 
   const [settings, setSettings] = useState<ExtractionSettings>({
     valueMode: "formatted",
@@ -90,52 +87,37 @@ export function MapperStudio() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [draftsModalOpen, setDraftsModalOpen] = useState(false);
-  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
-  const [hasHydratedDrafts, setHasHydratedDrafts] = useState(false);
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [draftRule, setDraftRule] = useState<MappingRule | null>(null);
+  const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null);
+  const [previewedRuleIndex, setPreviewedRuleIndex] = useState<number | null>(null);
 
   const applySheetSelector = useCallback(
     (selector: string | number | null | undefined, availableSheets: readonly string[]) => {
       if (selector === null || selector === undefined) {
-        setSheetSelectorMode("default");
-        setSheetOverride(null);
+        setSheetNameInput("");
       } else if (typeof selector === "number") {
-        setSheetSelectorMode("index");
         const target = availableSheets[selector];
         if (target !== undefined) {
           setActiveSheet(target);
-          setSheetOverride(null);
+          setSheetNameInput(target);
         } else {
-          setSheetOverride(selector);
+          setSheetNameInput(String(selector));
         }
       } else {
-        setSheetSelectorMode("name");
+        setSheetNameInput(selector);
         if (availableSheets.includes(selector)) {
           setActiveSheet(selector);
-          setSheetOverride(null);
-        } else {
-          setSheetOverride(selector);
         }
       }
     },
     [],
   );
 
-  // Hydrate drafts & autosaved config on client mount
-  useEffect(() => {
-    setDrafts(listNamedDrafts());
-    const saved = loadAutosaveConfig();
-    if (saved) {
-      replaceAllRules([...saved.mappings], saved.mappings.length > 0 ? 0 : null);
-      applySheetSelector(saved.sheet, initialSample.workbook.sheets);
-    }
-    setHasHydratedDrafts(true);
-  }, [applySheetSelector, initialSample.workbook.sheets, replaceAllRules]);
-
   // Keyboard shortcuts: Escape deselects rule, Ctrl/Cmd+Z undoes, Ctrl+Y / Cmd+Shift+Z redoes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (importModalOpen || draftsModalOpen) return;
+      if (importModalOpen || configModalOpen) return;
 
       const target = e.target as HTMLElement | null;
       const isEditingInput =
@@ -146,7 +128,10 @@ export function MapperStudio() {
 
       if (e.key === "Escape" && !isEditingInput) {
         setSelectedRuleIndex(null);
+        setDraftRule(null);
+        setEditingRuleIndex(null);
         setPendingSelection(null);
+        setPreviewedRuleIndex(null);
         return;
       }
 
@@ -154,53 +139,75 @@ export function MapperStudio() {
         const lower = e.key.toLowerCase();
         if (lower === "z" && !e.shiftKey) {
           e.preventDefault();
+          setDraftRule(null);
+          setEditingRuleIndex(null);
           handleUndo();
         } else if ((lower === "z" && e.shiftKey) || lower === "y") {
           e.preventDefault();
+          setDraftRule(null);
+          setEditingRuleIndex(null);
           handleRedo();
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo, setSelectedRuleIndex, importModalOpen, draftsModalOpen]);
+  }, [handleUndo, handleRedo, setSelectedRuleIndex, importModalOpen, configModalOpen]);
 
-  // Active Grid from workbook
+  // Active Grid from workbook (null until a sheet is uploaded or a sample is selected)
   const grid = useMemo(() => {
+    if (!workbook || workbook.sheets.length === 0) return null;
     const target = workbook.sheets.includes(activeSheet) ? activeSheet : workbook.sheets[0]!;
     return workbook.grid(target);
   }, [workbook, activeSheet]);
 
   // Build declarative MappingConfig
   const config: MappingConfig = useMemo(() => {
-    const sheetIndex = workbook.sheets.indexOf(activeSheet);
-    let sheet: string | number | null = activeSheet;
-    if (sheetOverride !== null) {
-      sheet = sheetOverride;
-    } else if (sheetSelectorMode === "default") {
-      sheet = null;
-    } else if (sheetSelectorMode === "index") {
-      sheet = sheetIndex >= 0 ? sheetIndex : 0;
-    }
+    const trimmedSheet = sheetNameInput.trim();
     return {
       specVersion: 1,
-      sheet,
+      sheet: trimmedSheet.length > 0 ? trimmedSheet : null,
       mappings: rules,
     };
-  }, [workbook.sheets, activeSheet, sheetSelectorMode, sheetOverride, rules]);
+  }, [sheetNameInput, rules]);
 
   // Validate config with excel-mapping
   const validation = useMemo(() => validateConfig(config), [config]);
 
-  // Autosave valid configs after initial hydration
-  useEffect(() => {
-    if (!hasHydratedDrafts) return;
-    if (validation.ok) {
-      saveAutosaveConfig(validation.value);
-    }
-  }, [hasHydratedDrafts, validation]);
+  // Validate draft config (candidate list with draftRule inserted/replaced)
+  const draftTargetIndex = draftRule !== null ? (editingRuleIndex ?? rules.length) : null;
 
-  // Group validation issues by rule index
+  const candidateMappings = useMemo(() => {
+    if (!draftRule) return rules;
+    if (editingRuleIndex !== null && editingRuleIndex < rules.length) {
+      return rules.map((r, idx) => (idx === editingRuleIndex ? draftRule : r));
+    }
+    return [...rules, draftRule];
+  }, [rules, draftRule, editingRuleIndex]);
+
+  const draftValidation = useMemo(() => {
+    if (!draftRule) return null;
+    return validateConfig({ ...config, mappings: candidateMappings });
+  }, [config, candidateMappings, draftRule]);
+
+  const draftIssues = useMemo<ValidationIssue[]>(() => {
+    if (!draftValidation || draftValidation.ok || draftTargetIndex === null) return [];
+    return draftValidation.errors.filter(
+      (issue) => issue.path[0] === "mappings" && issue.path[1] === draftTargetIndex,
+    );
+  }, [draftValidation, draftTargetIndex]);
+
+  const canCommitDraft = draftRule !== null && draftValidation !== null && draftValidation.ok;
+
+  const isDraftDirty = useMemo(() => {
+    if (!draftRule) return false;
+    if (editingRuleIndex === null) return true;
+    const original = rules[editingRuleIndex];
+    if (!original) return true;
+    return JSON.stringify(draftRule) !== JSON.stringify(original);
+  }, [draftRule, editingRuleIndex, rules]);
+
+  // Group validation issues by rule index (for committed rules)
   const issuesByRuleIndex = useMemo(() => {
     const map = new Map<number, ValidationIssue[]>();
     if (validation.ok) return map;
@@ -215,11 +222,16 @@ export function MapperStudio() {
     return map;
   }, [validation]);
 
-  // Resolve visual overlays via excel-mapping's resolveRanges
+  // Resolve visual overlays via excel-mapping's resolveRanges (includes live draft preview)
   const overlays: RuleOverlay[] = useMemo(() => {
+    if (!grid) return [];
     const list: RuleOverlay[] = [];
-    rules.forEach((rule, idx) => {
-      if (issuesByRuleIndex.has(idx)) return;
+    candidateMappings.forEach((rule, idx) => {
+      if (draftTargetIndex === idx) {
+        if (draftIssues.length > 0) return;
+      } else if (issuesByRuleIndex.has(idx)) {
+        return;
+      }
       try {
         const resolved = resolveRanges(grid, rule, {
           trim: settings.trim,
@@ -236,24 +248,42 @@ export function MapperStudio() {
       }
     });
     return list;
-  }, [grid, rules, issuesByRuleIndex, settings.trim, settings.skipHiddenRows]);
+  }, [
+    grid,
+    candidateMappings,
+    draftTargetIndex,
+    draftIssues.length,
+    issuesByRuleIndex,
+    settings.trim,
+    settings.skipHiddenRows,
+  ]);
 
-  // Active selected rule's header bounding range (for drag-to-move on the grid)
+  // Formatted A1 label for passive grid selection (surfaced in RulesSidebar)
+  const pendingSelectionLabel = useMemo(() => {
+    if (!pendingSelection) return null;
+    const snapped = snapSelectionToHeader(pendingSelection.anchor, pendingSelection.focus);
+    return snapped.axis === "single"
+      ? formatA1Ref(snapped.start)
+      : `${formatA1Ref(snapped.start)}:${formatA1Ref(snapped.end)}`;
+  }, [pendingSelection]);
+
+  // Active draft rule's header bounding range (for drag-to-move / edge resize on the grid)
   const selectedRuleHeaderRange: CellRange | null = useMemo(() => {
-    if (selectedRuleIndex === null || selectedRuleIndex >= rules.length) return null;
-    const rule = rules[selectedRuleIndex];
-    if (!rule || rule.header === null) return null;
-    const start = parseCellAddress(rule.header.start);
-    const end = parseCellAddress(rule.header.end);
+    if (!draftRule || draftRule.header === null) return null;
+    const start = parseCellAddress(draftRule.header.start);
+    const end = parseCellAddress(draftRule.header.end);
     if (!start || !end) return null;
     return normalizeRange({ start, end });
-  }, [rules, selectedRuleIndex]);
+  }, [draftRule]);
 
   // Run live extraction via excel-mapping's extractFromGrid
   const { extractResult, extractError } = useMemo<{
     extractResult: ExtractResult | null;
     extractError: string | null;
   }>(() => {
+    if (!grid) {
+      return { extractResult: null, extractError: null };
+    }
     if (!validation.ok) {
       return {
         extractResult: null,
@@ -288,23 +318,44 @@ export function MapperStudio() {
   // File upload handler
   const handleUploadFile = useCallback(
     async (file: File) => {
+      const seq = ++loadSeqRef.current;
+      const startedAt = Date.now();
       setUploadError(null);
+      setLoadingFileName(file.name);
+      setIsLoadingWorkbook(true);
+
       try {
+        // Yield briefly so the loading state paints before synchronous parsing
+        await new Promise((resolve) => window.setTimeout(resolve, 40));
         const buffer = await file.arrayBuffer();
         const parsed = parseWorkbook(new Uint8Array(buffer));
+
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < MIN_LOADING_MS) {
+          await new Promise((resolve) => window.setTimeout(resolve, MIN_LOADING_MS - elapsed));
+        }
+        if (loadSeqRef.current !== seq) return;
+
         setWorkbook(parsed);
         setFileName(file.name);
-        setActiveSampleId(null);
-        if (typeof sheetOverride === "string" && parsed.sheets.includes(sheetOverride)) {
-          setActiveSheet(sheetOverride);
-          setSheetOverride(null);
-        } else if (typeof sheetOverride === "number" && parsed.sheets[sheetOverride] !== undefined) {
-          setActiveSheet(parsed.sheets[sheetOverride]!);
-          setSheetOverride(null);
+
+        // Count successful local workbook loads (numeric increment only — file never leaves browser)
+        fetch("/api/metrics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: "studio_upload", count: 1 }),
+          keepalive: true,
+        }).catch(() => {});
+        const preferred = sheetNameInput.trim();
+        if (preferred && parsed.sheets.includes(preferred)) {
+          setActiveSheet(preferred);
         } else {
-          setActiveSheet(parsed.sheets[0]!);
+          const firstSheet = parsed.sheets[0]!;
+          setActiveSheet(firstSheet);
+          setSheetNameInput(firstSheet);
         }
       } catch (err) {
+        if (loadSeqRef.current !== seq) return;
         if (err instanceof LimitExceededError) {
           setUploadError(
             `File exceeded ${err.limit} limit (${err.actual.toLocaleString()} > ${err.max.toLocaleString()}).`,
@@ -314,9 +365,14 @@ export function MapperStudio() {
         } else {
           setUploadError(err instanceof Error ? err.message : "Could not parse spreadsheet.");
         }
+      } finally {
+        if (loadSeqRef.current === seq) {
+          setIsLoadingWorkbook(false);
+          setLoadingFileName(null);
+        }
       }
     },
-    [sheetOverride],
+    [sheetNameInput],
   );
 
   // Load a built-in sample
@@ -324,37 +380,41 @@ export function MapperStudio() {
     (sampleId: string) => {
       const found = samples.find((s) => s.id === sampleId);
       if (!found) return;
+      const seq = ++loadSeqRef.current;
       setUploadError(null);
-      setWorkbook(found.workbook);
-      setFileName(found.fileName);
-      setActiveSampleId(found.id);
-      setActiveSheet(found.workbook.sheets[0]!);
-      setSheetSelectorMode("name");
-      setSheetOverride(null);
-      setPendingSelection(null);
-      replaceAllRules(
-        [...found.starterConfig.mappings],
-        found.starterConfig.mappings.length > 0 ? 0 : null,
-      );
+      setLoadingFileName(found.fileName);
+      setIsLoadingWorkbook(true);
+
+      window.setTimeout(() => {
+        if (loadSeqRef.current !== seq) return;
+        setWorkbook(found.workbook);
+        setFileName(found.fileName);
+        const firstSheet = found.workbook.sheets[0]!;
+        setActiveSheet(firstSheet);
+        setSheetNameInput(firstSheet);
+        setPendingSelection(null);
+        setDraftRule(null);
+        setEditingRuleIndex(null);
+        setPreviewedRuleIndex(null);
+        replaceAllRules([...found.starterConfig.mappings], null);
+        setIsLoadingWorkbook(false);
+        setLoadingFileName(null);
+      }, MIN_LOADING_MS);
     },
     [samples, replaceAllRules],
   );
 
-  // Grid click/drag handler: updates selected rule when one is active (unless it uses Top/Bottom search); otherwise selects cells passively
+  // Grid click/drag handler: updates active draft when one is open (unless Top/Bottom search); otherwise selects cells passively
   const handleSelectRange = useCallback(
     (anchor: CellAddress, focus: CellAddress) => {
-      if (selectedRuleIndex !== null && selectedRuleIndex < rules.length) {
-        const activeRule = rules[selectedRuleIndex];
+      if (!grid) return;
+      if (draftRule !== null) {
         const isSearchMode =
-          activeRule !== undefined &&
-          activeRule.occurrence === "single" &&
-          (activeRule.rangeType === "top" || activeRule.rangeType === "bottom");
+          draftRule.occurrence === "single" &&
+          (draftRule.rangeType === "top" || draftRule.rangeType === "bottom");
 
         if (!isSearchMode) {
-          const nextRules = rules.map((r, idx) =>
-            idx === selectedRuleIndex ? applySelectionToRule(r, grid, anchor, focus) : r,
-          );
-          commitRulesChange(nextRules, selectedRuleIndex);
+          setDraftRule(applySelectionToRule(draftRule, grid, anchor, focus));
           setPendingSelection(null);
           return;
         }
@@ -362,11 +422,11 @@ export function MapperStudio() {
 
       setPendingSelection({ anchor, focus });
     },
-    [grid, selectedRuleIndex, rules, commitRulesChange],
+    [grid, draftRule],
   );
 
   const handleCreateRuleFromPending = useCallback(() => {
-    if (!pendingSelection) return;
+    if (!grid || !pendingSelection) return;
     const existingKeys = rules.map((r) => r.key);
     const newRule = buildRuleFromSelection(
       grid,
@@ -374,23 +434,23 @@ export function MapperStudio() {
       pendingSelection.focus,
       existingKeys,
     );
-    commitRulesChange([...rules, newRule], rules.length);
+    setDraftRule(newRule);
+    setEditingRuleIndex(null);
+    setSelectedRuleIndex(null);
     setPendingSelection(null);
-  }, [grid, pendingSelection, rules, commitRulesChange]);
+  }, [grid, pendingSelection, rules, setSelectedRuleIndex]);
 
   const handleMoveSelectedHeader = useCallback(
     (deltaRow: number, deltaCol: number) => {
-      if (selectedRuleIndex === null || selectedRuleIndex >= rules.length) return;
-      const nextRules = rules.map((r, idx) =>
-        idx === selectedRuleIndex ? moveRuleHeader(r, grid, deltaRow, deltaCol) : r,
-      );
-      commitRulesChange(nextRules, selectedRuleIndex);
+      if (!grid || !draftRule) return;
+      setDraftRule(moveRuleHeader(draftRule, grid, deltaRow, deltaCol));
     },
-    [grid, selectedRuleIndex, rules, commitRulesChange],
+    [grid, draftRule],
   );
 
   // Rule CRUD actions
-  const handleAddRule = useCallback(() => {
+  const handleStartNewDraft = useCallback(() => {
+    if (!grid) return;
     const existingKeys = rules.map((r) => r.key);
     const newRule = pendingSelection
       ? buildRuleFromSelection(grid, pendingSelection.anchor, pendingSelection.focus, existingKeys)
@@ -403,9 +463,51 @@ export function MapperStudio() {
           rangeValue: null,
           expectedHeaderText: null,
         };
-    commitRulesChange([...rules, newRule], rules.length);
+    setDraftRule(newRule);
+    setEditingRuleIndex(null);
+    setSelectedRuleIndex(null);
     setPendingSelection(null);
-  }, [grid, pendingSelection, rules, commitRulesChange]);
+  }, [grid, pendingSelection, rules, setSelectedRuleIndex]);
+
+  const handleOpenExistingRule = useCallback(
+    (index: number) => {
+      const target = rules[index];
+      if (!target) return;
+      setDraftRule({
+        ...target,
+        header: target.header ? { ...target.header } : null,
+        columns: target.columns
+          ? target.columns.map((c) => ({ key: c.key, labels: [...c.labels] }))
+          : target.columns,
+        expectedHeaderText: target.expectedHeaderText ? [...target.expectedHeaderText] : null,
+      });
+      setEditingRuleIndex(index);
+      setSelectedRuleIndex(index);
+      setPendingSelection(null);
+    },
+    [rules, setSelectedRuleIndex],
+  );
+
+  const handleCommitDraft = useCallback(() => {
+    if (!draftRule || !canCommitDraft) return;
+    if (editingRuleIndex !== null && editingRuleIndex < rules.length) {
+      const nextRules = rules.map((r, idx) => (idx === editingRuleIndex ? draftRule : r));
+      commitRulesChange(nextRules, null);
+      toast.success(`Saved changes to "${draftRule.key}"`);
+    } else {
+      commitRulesChange([...rules, draftRule], null);
+      toast.success(`Added "${draftRule.key}"`);
+    }
+    setDraftRule(null);
+    setEditingRuleIndex(null);
+  }, [draftRule, canCommitDraft, editingRuleIndex, rules, commitRulesChange]);
+
+  const handleCancelDraft = useCallback(() => {
+    setDraftRule(null);
+    setEditingRuleIndex(null);
+    setSelectedRuleIndex(null);
+    setPendingSelection(null);
+  }, [setSelectedRuleIndex]);
 
   const handleDuplicateRule = useCallback(
     (index: number) => {
@@ -420,7 +522,7 @@ export function MapperStudio() {
           : target.columns,
         expectedHeaderText: target.expectedHeaderText ? [...target.expectedHeaderText] : null,
       };
-      commitRulesChange([...rules, copy], rules.length);
+      commitRulesChange([...rules, copy], null);
     },
     [rules, commitRulesChange],
   );
@@ -428,80 +530,67 @@ export function MapperStudio() {
   const handleDeleteRule = useCallback(
     (index: number) => {
       const nextRules = rules.filter((_, idx) => idx !== index);
-      let nextSelected = selectedRuleIndex;
-      if (selectedRuleIndex !== null) {
-        if (selectedRuleIndex === index) {
-          nextSelected = rules.length > 1 ? Math.max(0, index - 1) : null;
-        } else if (selectedRuleIndex > index) {
-          nextSelected = selectedRuleIndex - 1;
+      if (editingRuleIndex !== null) {
+        if (editingRuleIndex === index) {
+          setDraftRule(null);
+          setEditingRuleIndex(null);
+        } else if (editingRuleIndex > index) {
+          setEditingRuleIndex(editingRuleIndex - 1);
         }
       }
-      commitRulesChange(nextRules, nextSelected);
+      setPreviewedRuleIndex((prev) => {
+        if (prev === null || prev === index) return null;
+        return prev > index ? prev - 1 : prev;
+      });
+      commitRulesChange(nextRules, null);
     },
-    [rules, selectedRuleIndex, commitRulesChange],
-  );
-
-  const handleUpdateRule = useCallback(
-    (index: number, next: MappingRule) => {
-      const nextRules = rules.map((r, idx) => (idx === index ? next : r));
-      commitRulesChange(nextRules, selectedRuleIndex, `rule-edit-${index}`);
-    },
-    [rules, selectedRuleIndex, commitRulesChange],
+    [rules, editingRuleIndex, commitRulesChange],
   );
 
   const handleFocusRuleByKey = useCallback(
     (key: string) => {
       const idx = rules.findIndex((r) => r.key === key);
       if (idx >= 0) {
-        setSelectedRuleIndex(idx);
+        handleOpenExistingRule(idx);
+        setPreviewedRuleIndex(idx);
       }
     },
-    [rules],
+    [rules, handleOpenExistingRule],
   );
 
-  // Import / Export / Drafts
+  // Import / Export
   const handleImportConfig = useCallback(
     (imported: MappingConfig) => {
-      applySheetSelector(imported.sheet, workbook.sheets);
+      applySheetSelector(imported.sheet, workbook?.sheets ?? []);
       setPendingSelection(null);
-      commitRulesChange([...imported.mappings], imported.mappings.length > 0 ? 0 : null);
+      setDraftRule(null);
+      setEditingRuleIndex(null);
+      setPreviewedRuleIndex(null);
+      commitRulesChange([...imported.mappings], null);
     },
-    [applySheetSelector, workbook.sheets, commitRulesChange],
+    [applySheetSelector, workbook, commitRulesChange],
   );
-
-  const handleCopyConfig = useCallback(() => {
-    void copyToClipboard(JSON.stringify(config, null, 2));
-  }, [config, copyToClipboard]);
 
   const handleDownloadConfig = useCallback(() => {
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const baseName = fileName.replace(/\.[^.]+$/, "");
+    const baseName = (fileName ?? "excel-mapping").replace(/\.[^.]+$/, "");
+    const downloadName = `${baseName}.mapping.json`;
     a.href = url;
-    a.download = `${baseName}.mapping.json`;
+    a.download = downloadName;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success(`Exported ${downloadName}`);
   }, [config, fileName]);
 
   const handleResetRules = useCallback(() => {
-    setSheetOverride(null);
     setPendingSelection(null);
+    setDraftRule(null);
+    setEditingRuleIndex(null);
+    setPreviewedRuleIndex(null);
     commitRulesChange([], null);
-    clearAutosaveConfig();
   }, [commitRulesChange]);
-
-  const handleSaveDraft = useCallback(
-    (name: string) => {
-      if (!validation.ok) return;
-      setDrafts(saveNamedDraft(name, validation.value));
-    },
-    [validation],
-  );
-
-  const handleDeleteDraft = useCallback((id: string) => {
-    setDrafts(deleteNamedDraft(id));
-  }, []);
 
   // Drag-and-drop workbook upload across the viewport
   const handleDrop = useCallback(
@@ -516,9 +605,34 @@ export function MapperStudio() {
     [handleUploadFile],
   );
 
+  // Clicking outside spreadsheet cells clears only passive cell selection (never discards an active form draft)
+  const handleWorkspaceMouseDown = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (importModalOpen || configModalOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          '[data-grid-cell="true"], [data-keep-selection="true"], [role="dialog"], button, input, select, textarea, a, label',
+        )
+      ) {
+        return;
+      }
+      if (pendingSelection !== null) {
+        setPendingSelection(null);
+      }
+    },
+    [importModalOpen, configModalOpen, pendingSelection],
+  );
+
+  const showWorkspacePanels = workbook !== null && !isLoadingWorkbook;
+
   return (
+    <MotionConfig reducedMotion="user">
     <div
-      className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900"
+      id="workspace-top"
+      className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-200/70 text-slate-900"
+      onMouseDown={handleWorkspaceMouseDown}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
@@ -532,29 +646,9 @@ export function MapperStudio() {
     >
       <TopBar
         fileName={fileName}
-        sheets={workbook.sheets}
-        activeSheet={activeSheet}
-        sheetSelectorMode={sheetSelectorMode}
-        samples={samples}
-        activeSampleId={activeSampleId}
-        isConfigValid={validation.ok}
         hasRules={rules.length > 0}
-        copiedConfig={copiedConfig}
-        draftCount={drafts.length}
         onUploadFile={(f) => void handleUploadFile(f)}
-        onSelectSample={handleSelectSample}
-        onSelectSheet={(name) => {
-          setActiveSheet(name);
-          setSheetOverride(null);
-        }}
-        onChangeSheetSelectorMode={(mode) => {
-          setSheetSelectorMode(mode);
-          setSheetOverride(null);
-        }}
         onOpenImportModal={() => setImportModalOpen(true)}
-        onOpenDraftsModal={() => setDraftsModalOpen(true)}
-        onCopyConfig={handleCopyConfig}
-        onDownloadConfig={handleDownloadConfig}
         onResetRules={handleResetRules}
       />
 
@@ -574,102 +668,228 @@ export function MapperStudio() {
         </div>
       )}
 
-      {sheetOverride !== null && (
-        <div className="flex shrink-0 items-center justify-between border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span>
-              Config targets sheet{" "}
-              <code className="rounded bg-amber-100 px-1 py-0.5 font-mono font-semibold">
-                {typeof sheetOverride === "number" ? `#${sheetOverride}` : sheetOverride}
-              </code>
-              , which is not in <span className="font-mono">{fileName}</span>. Previewing{" "}
-              <strong className="font-mono">{activeSheet}</strong> while preserving the target in
-              exported JSON.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSheetOverride(null)}
-            className="shrink-0 rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
-          >
-            Bind to &ldquo;{activeSheet}&rdquo;
-          </button>
-        </div>
-      )}
+      {/* Single-Viewport Studio Workspace: Left (Mapping) · Center (Excel) · Right (Live Preview & JSON when loaded) */}
+      <main className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
+        {/* Left Side: Mapping Section (hidden until a spreadsheet is loaded) */}
+        <AnimatePresence initial={false}>
+          {showWorkspacePanels && mappingSidebarOpen && (
+            <motion.div
+              key="mapping-sidebar"
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.36, ease: STUDIO_EASE }}
+              className="flex h-full min-h-0 shrink-0"
+            >
+              <RulesSidebar
+                grid={grid}
+                draftRule={draftRule}
+                isEditingExisting={editingRuleIndex !== null}
+                canCommitDraft={canCommitDraft}
+                draftIssues={draftIssues}
+                pendingSelectionLabel={pendingSelectionLabel}
+                onStartNewDraft={handleStartNewDraft}
+                onUpdateDraft={setDraftRule}
+                onCommitDraft={handleCommitDraft}
+                onCancelDraft={handleCancelDraft}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-      {/* 3-Pane Studio Workspace */}
-      <main className="flex min-h-0 flex-1 overflow-hidden">
-        {leftSidebarOpen && (
-          <RulesSidebar
-            rules={rules}
-            grid={grid}
-            selectedRuleIndex={selectedRuleIndex}
-            issuesByRuleIndex={issuesByRuleIndex}
-            onSelectRule={(idx) => {
-              setSelectedRuleIndex(idx);
-              if (idx !== null) setPendingSelection(null);
-            }}
-            onHoverRule={setHoveredRuleIndex}
-            onAddRule={handleAddRule}
-            onDuplicateRule={handleDuplicateRule}
-            onDeleteRule={handleDeleteRule}
-            onUpdateRule={handleUpdateRule}
-          />
-        )}
-
+        {/* Center: Excel Section (loading state while parsing, empty state before upload) */}
         <section className="min-w-0 flex-1">
-          <SpreadsheetGrid
-            grid={grid}
-            overlays={overlays}
-            selectedRuleIndex={selectedRuleIndex}
-            selectedRuleKey={
-              selectedRuleIndex !== null ? rules[selectedRuleIndex]?.key ?? null : null
-            }
-            selectedRuleHeaderRange={selectedRuleHeaderRange}
-            pendingSelection={pendingSelection}
-            hoveredRuleIndex={hoveredRuleIndex}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            leftSidebarOpen={leftSidebarOpen}
-            rightSidebarOpen={rightSidebarOpen}
-            onToggleLeftSidebar={() => setLeftSidebarOpen((open) => !open)}
-            onToggleRightSidebar={() => setRightSidebarOpen((open) => !open)}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            onDeselectRule={() => {
-              setSelectedRuleIndex(null);
-              setPendingSelection(null);
-            }}
-            onCreateRuleFromPending={handleCreateRuleFromPending}
-            onSelectRange={handleSelectRange}
-            onMoveSelectedHeader={handleMoveSelectedHeader}
-            onFocusRule={(idx) => {
-              setSelectedRuleIndex(idx);
-              setPendingSelection(null);
-            }}
-          />
+          {isLoadingWorkbook ? (
+            <SpreadsheetLoadingState fileName={loadingFileName} />
+          ) : grid ? (
+            <motion.div
+              key={`grid-${fileName ?? "sheet"}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: STUDIO_EASE }}
+              className="h-full min-h-0"
+            >
+              <SpreadsheetGrid
+                grid={grid}
+                overlays={overlays}
+                nextRuleColorIndex={rules.length}
+                selectedRuleIndex={draftTargetIndex}
+                selectedRuleOccurrence={draftRule?.occurrence ?? null}
+                selectedRuleDirection={draftRule?.direction ?? null}
+                selectedRuleHeaderRange={selectedRuleHeaderRange}
+                pendingSelection={pendingSelection}
+                hoveredRuleIndex={hoveredRuleIndex}
+                canUndo={canUndo}
+                canRedo={canRedo}
+                mappingSidebarOpen={mappingSidebarOpen}
+                inspectorOpen={inspectorOpen}
+                onToggleMappingSidebar={() => setMappingSidebarOpen((open) => !open)}
+                onToggleInspector={() => setInspectorOpen((open) => !open)}
+                onUndo={() => {
+                  setDraftRule(null);
+                  setEditingRuleIndex(null);
+                  handleUndo();
+                }}
+                onRedo={() => {
+                  setDraftRule(null);
+                  setEditingRuleIndex(null);
+                  handleRedo();
+                }}
+                onCreateRuleFromPending={handleCreateRuleFromPending}
+                onSelectRange={handleSelectRange}
+                onMoveSelectedHeader={handleMoveSelectedHeader}
+                onFocusRule={(idx) => {
+                  if (idx < rules.length) {
+                    handleOpenExistingRule(idx);
+                    setPreviewedRuleIndex(idx);
+                  }
+                }}
+              />
+            </motion.div>
+          ) : (
+            <EmptyWorkbookState
+              onUploadFile={(f) => void handleUploadFile(f)}
+              onTrySample={() => handleSelectSample(samples[0]!.id)}
+            />
+          )}
         </section>
 
-        {rightSidebarOpen && (
-          <InspectorPanel
-            config={config}
-            isConfigValid={validation.ok}
-            validationIssues={validation.ok ? [] : validation.errors}
-            extractResult={extractResult}
-            extractError={extractError}
-            settings={settings}
-            onChangeSettings={setSettings}
-            onFocusRuleByKey={handleFocusRuleByKey}
-          />
-        )}
+        {/* Right Side: Sheet Field + Mapped Values + Download JSON CTA + Conditional Live Preview */}
+        <AnimatePresence initial={false}>
+          {showWorkspacePanels && inspectorOpen && (
+            <motion.aside
+              key="inspector-sidebar"
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 24 }}
+              transition={{ duration: 0.36, delay: 0.04, ease: STUDIO_EASE }}
+              aria-label="Sheet, Mapped Values, and Live Preview"
+              className="flex h-full min-h-0 w-[340px] shrink-0 flex-col gap-3 xl:w-[370px]"
+            >
+            {/* Editable Sheet Field */}
+            <div
+              data-keep-selection="true"
+              className="shrink-0 rounded-xl border border-slate-300/80 bg-white px-3.5 py-2.5 shadow-xs"
+            >
+              <label
+                htmlFor="sheet-name-input"
+                className="mb-1.5 block text-[11px] font-semibold text-slate-600"
+              >
+                Sheet
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="sheet-name-input"
+                  type="text"
+                  value={sheetNameInput}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSheetNameInput(next);
+                    if (workbook.sheets.includes(next)) {
+                      setActiveSheet(next);
+                    }
+                  }}
+                  placeholder="Sheet name"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
+                />
+                {workbook.sheets.length > 1 && (
+                  <select
+                    aria-label="Switch workbook sheet"
+                    value={activeSheet}
+                    onChange={(e) => {
+                      const nextSheet = e.target.value;
+                      setActiveSheet(nextSheet);
+                      setSheetNameInput(nextSheet);
+                    }}
+                    className="max-w-[130px] shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
+                  >
+                    {workbook.sheets.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+
+            <MappedValuesCard
+              rules={rules}
+              previewedRuleIndex={previewedRuleIndex}
+              issuesByRuleIndex={issuesByRuleIndex}
+              onClickMappedValue={(idx) => {
+                if (isDraftDirty && editingRuleIndex !== idx) {
+                  toast.warning(
+                    editingRuleIndex !== null
+                      ? `Save or cancel your changes to "${rules[editingRuleIndex]?.key ?? "rule"}" first`
+                      : "Add or cancel your current draft mapping first",
+                  );
+                  return;
+                }
+                if (previewedRuleIndex === idx && editingRuleIndex === idx) {
+                  if (isDraftDirty) {
+                    toast.warning(
+                      `Save or cancel your changes to "${rules[idx]?.key ?? "rule"}" first`,
+                    );
+                    return;
+                  }
+                  setPreviewedRuleIndex(null);
+                  setDraftRule(null);
+                  setEditingRuleIndex(null);
+                  setSelectedRuleIndex(null);
+                } else {
+                  setPreviewedRuleIndex(idx);
+                  handleOpenExistingRule(idx);
+                }
+              }}
+              onHoverRule={setHoveredRuleIndex}
+              onDuplicateRule={handleDuplicateRule}
+              onDeleteRule={handleDeleteRule}
+            />
+
+            {/* Primary Download JSON CTA (disabled until >= 1 mapped value exists) */}
+            <button
+              type="button"
+              disabled={rules.length === 0}
+              onClick={() => setConfigModalOpen(true)}
+              title={
+                rules.length > 0
+                  ? "Review, copy, or download JSON configuration"
+                  : "Add at least one mapped value first"
+              }
+              className={`flex w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                rules.length > 0
+                  ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:bg-emerald-800"
+                  : "cursor-not-allowed bg-slate-200 text-slate-500 shadow-none"
+              }`}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Download JSON</span>
+            </button>
+
+            {/* Live Preview Box — ONLY displayed when a Mapped Value is clicked */}
+            {previewedRuleIndex !== null && rules[previewedRuleIndex] && (
+              <InspectorPanel
+                ruleIndex={previewedRuleIndex}
+                ruleKey={rules[previewedRuleIndex]!.key}
+                extractResult={extractResult}
+                extractError={extractError}
+                settings={settings}
+                onChangeSettings={setSettings}
+                onFocusRuleByKey={handleFocusRuleByKey}
+                onClose={() => setPreviewedRuleIndex(null)}
+              />
+            )}
+            </motion.aside>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Drag-and-Drop Overlay */}
       {isDraggingFile && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-indigo-950/35 backdrop-blur-xs">
-          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-indigo-400 bg-white px-10 py-8 shadow-2xl">
-            <Upload className="h-8 w-8 text-indigo-600" />
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-accent-950/35 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-accent-400 bg-white px-10 py-8 shadow-2xl">
+            <Upload className="h-8 w-8 text-accent-600" />
             <p className="text-sm font-bold text-slate-900">Drop your Excel or CSV file here</p>
             <p className="text-xs text-slate-500">Parsed locally in your browser — never uploaded</p>
           </div>
@@ -682,15 +902,15 @@ export function MapperStudio() {
         onImport={handleImportConfig}
       />
 
-      <DraftsModal
-        isOpen={draftsModalOpen}
-        drafts={drafts}
-        isCurrentConfigValid={validation.ok}
-        onClose={() => setDraftsModalOpen(false)}
-        onSaveDraft={handleSaveDraft}
-        onLoadDraft={handleImportConfig}
-        onDeleteDraft={handleDeleteDraft}
+      <ConfigJsonModal
+        isOpen={configModalOpen}
+        config={config}
+        isConfigValid={validation.ok}
+        validationIssues={validation.ok ? [] : validation.errors}
+        onExportJson={handleDownloadConfig}
+        onClose={() => setConfigModalOpen(false)}
       />
     </div>
+    </MotionConfig>
   );
 }

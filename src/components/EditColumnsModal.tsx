@@ -21,7 +21,7 @@ interface EditableColumnRow {
 interface EditColumnsModalProps {
   readonly isOpen: boolean;
   readonly rule: MappingRule;
-  readonly grid: Grid;
+  readonly grid: Grid | null;
   readonly onClose: () => void;
   readonly onSave: (columns: ColumnField[]) => void;
 }
@@ -56,7 +56,7 @@ export function EditColumnsModal({
     const initial =
       rule.columns && rule.columns.length > 0
         ? rule.columns
-        : rule.header !== null && rule.direction !== "above"
+        : grid && rule.header !== null && rule.direction !== "above"
           ? extractHeaderColumns(grid, rule.header, rule.direction)
           : [];
     const mapped = toEditableRows(initial);
@@ -88,7 +88,7 @@ export function EditColumnsModal({
   }, [rows, duplicateKeys]);
 
   const handleAutoFill = () => {
-    if (rule.header === null || rule.direction === "above") return;
+    if (!grid || rule.header === null || rule.direction === "above") return;
     const extracted = extractHeaderColumns(grid, rule.header, rule.direction);
     const mapped = toEditableRows(extracted);
     setRows(mapped);
@@ -188,16 +188,18 @@ export function EditColumnsModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={!grid}
               onClick={handleAutoFill}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              title={grid ? "Auto-fill from header cells" : "Upload a sheet first"}
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+              <Sparkles className="h-3.5 w-3.5 text-accent-500" />
               Auto-fill from Sheet
             </button>
             <button
               type="button"
               onClick={() => handleAddRow()}
-              className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1 rounded-md bg-accent-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-700"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Column
@@ -240,7 +242,7 @@ export function EditColumnsModal({
                       <button
                         type="button"
                         onClick={() => handleAddRow(idx)}
-                        className="rounded border border-slate-200 bg-white p-1 text-slate-400 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
+                        className="rounded border border-slate-200 bg-white p-1 text-slate-400 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600"
                         title="Add column below"
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -253,11 +255,19 @@ export function EditColumnsModal({
                           type="text"
                           value={row.key}
                           onChange={(e) => handleUpdateRow(idx, { key: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Tab" && row.key.trim().length > 0) {
+                              const normalized = suggestKey(row.key) || "col";
+                              if (normalized !== row.key) {
+                                handleUpdateRow(idx, { key: normalized });
+                              }
+                            }
+                          }}
                           placeholder="e.g. item_code"
                           className={`w-full rounded-md border px-2 py-1.5 font-mono text-xs focus:outline-none ${
                             hasError
                               ? "border-rose-300 bg-rose-50/50 text-rose-900 focus:border-rose-500"
-                              : "border-slate-200 bg-white text-slate-900 focus:border-indigo-500"
+                              : "border-slate-200 bg-white text-slate-900 focus:border-accent-500"
                           }`}
                         />
                         {!keyValid && row.key.trim().length > 0 && (
@@ -266,7 +276,7 @@ export function EditColumnsModal({
                             onClick={() =>
                               handleUpdateRow(idx, { key: suggestKey(row.key) || "col" })
                             }
-                            className="absolute right-1.5 rounded p-0.5 text-indigo-600 hover:bg-indigo-50"
+                            className="absolute right-1.5 rounded p-0.5 text-accent-600 hover:bg-accent-50"
                             title="Fix to snake_case"
                           >
                             <Wand2 className="h-3 w-3" />
@@ -286,7 +296,7 @@ export function EditColumnsModal({
                       value={row.labelsText}
                       onChange={(e) => handleUpdateRow(idx, { labelsText: e.target.value })}
                       placeholder="BARCODE;ITEM CODE"
-                      className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none"
                     />
                   </div>
                 );
@@ -308,7 +318,7 @@ export function EditColumnsModal({
             type="button"
             disabled={!canSave}
             onClick={handleSave}
-            className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Save Columns
           </button>

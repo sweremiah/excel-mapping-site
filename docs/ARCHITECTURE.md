@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `/` | `src/app/page.tsx` | Primary Studio workspace rendering `<MapperStudio />` |
 | `/home` | `src/app/home/page.tsx` | Overview landing page with product preview, capabilities, and Studio CTA |
-| Error boundary | `src/app/error.tsx` | Client-side recovery screen with **Try Again** and **Reset Autosave & Retry** |
+| Error boundary | `src/app/error.tsx` | Client-side recovery screen with **Try Again** |
 | 404 fallback | `src/app/not-found.tsx` | Clean fallback linking back to `/` and `/home` |
 
 ---
@@ -45,28 +45,26 @@ extractFromGrid(grid, config, opts) ─────────────► I
 ## Component Hierarchy
 
 ```text
-MapperStudio
-├── TopBar                   # Brand link (/home), upload, samples, sheet selector, drafts, import/export, 2-click reset
-├── RulesSidebar             # Collapsible left pane: rule list + RuleForm
-│   └── RuleForm             # Spec v1 rule editor + EditColumnsModal
-│       └── EditColumnsModal # Modal for continuous column snake_case keys & label aliases
-├── SpreadsheetGrid          # Center pane: row + column virtualized grid (@tanstack/react-virtual), drag-to-move headers
-├── InspectorPanel           # Collapsible right pane: Live Preview & Config JSON tabs
-│   └── ExtractedView        # Structured KV/table + raw JSON output & warning jump links
-├── ImportConfigModal        # Paste/upload & validate MappingConfig JSON
-└── DraftsModal              # Save/load/delete named localStorage drafts
+MapperStudio (Single-Viewport Workspace)
+├── TopBar                   # Sticky bar: brand (/home), sheet selector, import/export, copy, 2-click reset
+├── Single-Viewport 3-Pane Workspace
+│   ├── RulesSidebar         # Left side (~296px, collapsible): Mapping Values (hidden by default, done items) + Mapping Rules
+│   │   └── RuleForm         # Spec v1 rule editor + hover tooltips + prominent Edit Column Fields modal trigger
+│   ├── Excel Section        # Center (flex-1):
+│   │   ├── EmptyWorkbookState  # Shown until a sheet is uploaded or "Try Sample Sheet" is clicked
+│   │   └── SpreadsheetGrid     # Row/column virtualized grid, hover-activated highlights, & "+" cell quick-map
+│   └── InspectorPanel       # Right side (~340px, shown once sheet is loaded, collapsible anytime): Live Preview & Config JSON
+│       └── ExtractedView    # Structured KV/table + raw JSON output & warning jump links
+└── ImportConfigModal        # Paste/upload & validate MappingConfig JSON
 ```
 
-All three modals share `src/components/Modal.tsx` (`role="dialog"`, `aria-modal="true"`, `Escape` dismissal, backdrop click-to-close).
+All modals share `src/components/Modal.tsx` (`role="dialog"`, `aria-modal="true"`, `Escape` dismissal, backdrop click-to-close).
 
 ---
 
-## Browser Persistence (`src/lib/drafts.ts`)
+## Stateless Session Model
 
-Only validated `MappingConfig` JSON is stored in `window.localStorage`—never spreadsheet files or cell values:
-
-- `excel-map-studio:autosave:v1` — Automatically updated whenever the active config is valid and restored on initial mount.
-- `excel-map-studio:drafts:v1` — Array of named `SavedDraft` entries managed via `DraftsModal`.
+`excel-map-site` does **not** upload files to any server and does **not** write anything to `localStorage`, `sessionStorage`, or cookies. All workbook state and mapping rules live strictly in memory for the current browser session; use **Copy Config** or **Export JSON** to keep a configuration.
 
 ---
 

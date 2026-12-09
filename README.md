@@ -24,7 +24,7 @@ All spreadsheet parsing, range resolution, validation, and extraction run **100%
 - **Live Extraction Preview & Config Inspector**:
   - Switch between **Structured View** (key-value cards + tables) and **Raw JSON View**.
   - Toggle extraction options live (`valueMode`: `formatted` / `raw`, `trim`, `strict`, `skipHiddenRows`) and inspect clickable warnings (`HEADER_MISMATCH`, `HEADER_NOT_FOUND`, `RANGE_TRUNCATED`, `EMPTY_RESULT`, `MERGED_CELL_ADJUSTED`).
-  - Import, copy, or export `MappingConfig` JSON, plus automatic `localStorage` autosave and named local drafts.
+  - Import, copy, or export `MappingConfig` JSON—completely stateless with no server uploads or `localStorage` persistence.
 
 ---
 
@@ -89,23 +89,22 @@ excel-map-site/
     │   ├── globals.css             # Tailwind CSS v4 theme & base styles
     │   ├── page.tsx                # Entry page rendering <MapperStudio />
     │   ├── home/page.tsx           # Overview landing page
-    │   ├── error.tsx               # App Router error boundary with autosave recovery
+    │   ├── error.tsx               # App Router error boundary
     │   └── not-found.tsx           # 404 fallback page
     ├── components/
     │   ├── MapperStudio.tsx        # Top-level state, shortcuts, & excel-mapping orchestration
+    │   ├── EmptyWorkbookState.tsx  # Right-side upload & Try Sample Sheet empty state
     │   ├── Modal.tsx               # Shared accessible modal shell (Escape, backdrop, ARIA)
-    │   ├── TopBar.tsx              # Upload, sample switcher, sheet selector, import/export, drafts
+    │   ├── TopBar.tsx              # Upload, sheet selector, import/export, Preview & JSON jump
     │   ├── RulesSidebar.tsx        # Mapping rules list & rule selection
     │   ├── RuleForm.tsx            # Editor for MappingRule properties & inline validation
     │   ├── EditColumnsModal.tsx    # Modal editor for continuous column keys & label aliases
     │   ├── SpreadsheetGrid.tsx     # Row/column virtualized grid, drag-to-move headers, & overlays
-    │   ├── InspectorPanel.tsx      # Right pane tabs: Live Preview & Config JSON
+    │   ├── InspectorPanel.tsx      # Bottom full-width tabs: Live Preview & Config JSON
     │   ├── ExtractedView.tsx       # Structured KV/table + raw JSON output & warnings
-    │   ├── ImportConfigModal.tsx   # Paste/upload & validate MappingConfig JSON
-    │   └── DraftsModal.tsx         # Save/load/delete named localStorage drafts
+    │   └── ImportConfigModal.tsx   # Paste/upload & validate MappingConfig JSON
     └── lib/
         ├── colors.ts               # Color palette for rule overlays
-        ├── drafts.ts               # localStorage autosave & named drafts helpers
         ├── ruleHelpers.ts          # Selection snapping, header move, key & rule normalization
         ├── samples.ts              # Built-in sample workbooks & starter configs
         ├── useClipboard.ts         # Safe clipboard copy hook with fallback & timer cleanup

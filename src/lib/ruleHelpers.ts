@@ -1,5 +1,6 @@
 import {
   colLettersToIndex,
+  extractHeaderColumns,
   formatA1Ref,
   indexToColLetters,
   MAX_EXCEL_COLUMN,
@@ -134,8 +135,9 @@ export function buildRuleFromSelection(
     };
   }
 
-  const direction: Direction = axis === "horizontal" ? "below" : "right";
+  const direction: "below" | "right" = axis === "horizontal" ? "below" : "right";
   const keyBase = axis === "horizontal" ? `${labelHint}_table` : `${labelHint}_series`;
+  const autoColumns = extractHeaderColumns(grid, header, direction);
 
   return {
     key: makeUniqueKey(keyBase, existingKeys),
@@ -144,6 +146,7 @@ export function buildRuleFromSelection(
     header,
     rangeType: "untilBlank",
     rangeValue: null,
+    columns: autoColumns.length > 0 ? autoColumns : null,
     expectedHeaderText: expected.some((t) => t.length > 0) ? expected : null,
   };
 }
@@ -170,7 +173,9 @@ export function applySelectionToRule(
 
   if (axis === "single") {
     if (occurrence === "single") {
-      rangeType = null;
+      if (rangeType !== "exact") {
+        rangeType = null;
+      }
       rangeValue = null;
     }
   } else if (axis === "horizontal") {
@@ -196,6 +201,36 @@ export function applySelectionToRule(
       ? captureExpectedHeaders(grid, header)
       : rule.expectedHeaderText;
 
+  let nextColumns = rule.columns;
+  if (occurrence === "continuous" && direction !== "above") {
+    const extracted = extractHeaderColumns(grid, header, direction);
+    if (rule.columns && rule.columns.length > 0) {
+      // Preserve custom key/label alias definitions for headers whose label still matches
+      const existingByLabel = new Map<string, (typeof rule.columns)[number]>();
+      for (const col of rule.columns) {
+        for (const lbl of col.labels) {
+          const norm = lbl.trim().toLowerCase();
+          if (norm.length > 0 && !existingByLabel.has(norm)) {
+            existingByLabel.set(norm, col);
+          }
+        }
+      }
+      const usedKeys = new Set<string>();
+      nextColumns = extracted.map((fresh) => {
+        const firstLabel = fresh.labels[0]?.trim().toLowerCase();
+        const prev = firstLabel ? existingByLabel.get(firstLabel) : undefined;
+        if (prev && !usedKeys.has(prev.key)) {
+          usedKeys.add(prev.key);
+          return prev;
+        }
+        usedKeys.add(fresh.key);
+        return fresh;
+      });
+    } else {
+      nextColumns = extracted.length > 0 ? extracted : null;
+    }
+  }
+
   return normalizeRule({
     ...rule,
     header,
@@ -203,6 +238,7 @@ export function applySelectionToRule(
     direction,
     rangeType,
     rangeValue,
+    columns: nextColumns,
     expectedHeaderText: nextExpected,
   });
 }
@@ -271,10 +307,11 @@ export function normalizeRule(rule: MappingRule): MappingRule {
     }
 
     const fixedStart = next.header?.start || "A1";
+    const isExactMode = next.rangeType === "exact";
     return {
       ...next,
       header: { start: fixedStart, end: fixedStart },
-      rangeType: null,
+      rangeType: isExactMode ? "exact" : null,
       rangeValue: null,
       columns: null,
       expectedHeaderText,

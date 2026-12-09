@@ -11,7 +11,6 @@ import {
   type MappingRule,
   type Occurrence,
   type RangeType,
-  type ValidationIssue,
 } from "excel-mapping";
 import {
   AlertCircle,
@@ -28,24 +27,24 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { captureExpectedHeaders, normalizeRule } from "@/lib/ruleHelpers";
+import { normalizeRule } from "@/lib/ruleHelpers";
 import { EditColumnsModal } from "./EditColumnsModal";
 
 interface RuleFormProps {
   readonly rule: MappingRule;
-  readonly grid: Grid;
-  readonly issues: readonly ValidationIssue[];
+  readonly grid: Grid | null;
   readonly onChange: (next: MappingRule) => void;
 }
 
-export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
+export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
   const [columnsModalOpen, setColumnsModalOpen] = useState(false);
 
   const isSingleSearchMode =
     rule.occurrence === "single" && (rule.rangeType === "top" || rule.rangeType === "bottom");
+  const isSingleExactMode = rule.occurrence === "single" && rule.rangeType === "exact";
 
   const searchResolution = useMemo(() => {
-    if (!isSingleSearchMode) return null;
+    if (!isSingleSearchMode || !grid) return null;
     const text = typeof rule.rangeValue === "string" ? rule.rangeValue.trim() : "";
     if (!text) return { status: "empty" as const, cellRef: null };
     const resolved = resolveHeaderRange(grid, rule);
@@ -60,25 +59,6 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
     onChange(shouldNormalize ? normalizeRule(merged) : merged);
   };
 
-  const handleCaptureHeaders = () => {
-    if (rule.header !== null) {
-      const captured = captureExpectedHeaders(grid, rule.header);
-      onChange({
-        ...rule,
-        expectedHeaderText: captured,
-      });
-      return;
-    }
-    const resolved = resolveHeaderRange(grid, rule);
-    if (resolved.range !== null) {
-      const text = grid.getText(resolved.range.start.row, resolved.range.start.col);
-      onChange({
-        ...rule,
-        expectedHeaderText: [text],
-      });
-    }
-  };
-
   const handleNormalizeKey = () => {
     const normalized = suggestKey(rule.key) || "field";
     onChange({ ...rule, key: normalized });
@@ -87,7 +67,7 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
   const keyValid = isValidKey(rule.key);
 
   return (
-    <div className="space-y-3.5 p-3.5 text-xs">
+    <div data-keep-selection="true" className="space-y-3.5 p-3.5 text-xs">
       {/* Key Field */}
       <div>
         <div className="mb-1 flex items-center justify-between">
@@ -98,205 +78,342 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
             <button
               type="button"
               onClick={handleNormalizeKey}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-600 hover:text-accent-700"
             >
               <Wand2 className="h-3 w-3" />
               Fix to snake_case
             </button>
           )}
         </div>
-        <input
-          id="rule-key-input"
-          type="text"
-          value={rule.key}
-          onChange={(e) => onChange({ ...rule, key: e.target.value })}
-          placeholder="e.g. invoice_no"
-          className={`w-full rounded-md border px-2.5 py-1.5 font-mono text-xs focus:outline-none ${
-            keyValid
-              ? "border-slate-200 bg-white text-slate-900 focus:border-indigo-500"
-              : "border-rose-300 bg-rose-50/40 text-rose-900 focus:border-rose-500"
-          }`}
-        />
+        <div className="relative">
+          <input
+            id="rule-key-input"
+            type="text"
+            value={rule.key}
+            aria-invalid={!keyValid}
+            onChange={(e) => onChange({ ...rule, key: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Tab" && rule.key.trim().length > 0) {
+                const normalized = suggestKey(rule.key) || "field";
+                if (normalized !== rule.key) {
+                  onChange({ ...rule, key: normalized });
+                }
+              }
+            }}
+            placeholder="e.g. invoice_no"
+            className={`w-full rounded-md border py-1.5 pl-2.5 font-mono text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-0 ${
+              !keyValid && rule.key.trim().length > 0 ? "pr-16" : "pr-2.5"
+            } ${
+              keyValid
+                ? "border-slate-200 bg-white text-slate-900 focus:border-accent-500 focus-visible:ring-accent-500/30"
+                : "border-rose-300 bg-rose-50/40 text-rose-900 focus:border-rose-500 focus-visible:ring-rose-500/30"
+            }`}
+          />
+          {!keyValid && rule.key.trim().length > 0 && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px] font-medium text-slate-400 select-none"
+            >
+              Hit Tab →
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Occurrence & Direction */}
+      {/* Occurrence, Start From (Single), & Direction */}
       <div className="space-y-2.5">
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700">Occurrence</label>
+        <fieldset>
+          <legend className="mb-1 block font-semibold text-slate-700">Occurrence</legend>
           <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
-            {(["single", "continuous"] as Occurrence[]).map((occ) => {
-              const active = rule.occurrence === occ;
-              return (
-                <button
-                  key={occ}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => update({ occurrence: occ })}
-                  className={`rounded py-1.5 text-[11px] capitalize transition ${
-                    active
-                      ? "bg-indigo-600 font-semibold text-white shadow-xs"
-                      : "font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
-                  }`}
-                >
-                  {occ}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700">Direction</label>
-          <div
-            className={`grid gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 ${
-              rule.occurrence === "single" ? "grid-cols-2" : "grid-cols-3"
-            }`}
-          >
-            {(rule.occurrence === "single"
-              ? ([
-                  { value: "above", label: "Above", Icon: ArrowUp },
-                  { value: "below", label: "Below", Icon: ArrowDown },
-                  { value: "right", label: "Right", Icon: ArrowRight },
-                  { value: "left", label: "Left", Icon: ArrowLeft },
-                ] as const)
-              : ([
-                  { value: "below", label: "Below", Icon: ArrowDown },
-                  { value: "right", label: "Right", Icon: ArrowRight },
-                  { value: "left", label: "Left", Icon: ArrowLeft },
-                ] as const)
-            ).map(({ value, label, Icon }) => {
-              const active = rule.direction === value;
+            {(
+              [
+                {
+                  value: "single",
+                  label: "Single",
+                  desc: "Extract one value from a single header, exact cell, or text search.",
+                },
+                {
+                  value: "continuous",
+                  label: "Continuous",
+                  desc: "Extract a repeating table or series of records from a header range.",
+                },
+              ] as const
+            ).map(({ value, label, desc }) => {
+              const active = rule.occurrence === value;
               return (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => update({ direction: value })}
-                  className={`inline-flex items-center justify-center gap-1 rounded py-1.5 text-[11px] transition ${
+                  title={desc}
+                  onClick={() =>
+                    update(
+                      value === "continuous" && rule.occurrence !== "continuous"
+                        ? { occurrence: "continuous", direction: "below" }
+                        : { occurrence: value },
+                    )
+                  }
+                  className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                     active
-                      ? "bg-indigo-600 font-semibold text-white shadow-xs"
+                      ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
                       : "font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                   }`}
                 >
-                  <Icon className="h-3 w-3" />
-                  <span>{label}</span>
+                  {label}
                 </button>
               );
             })}
           </div>
-        </div>
-      </div>
+        </fieldset>
 
-      {/* Single Occurrence: Start From (Fixed Cell / Top / Bottom) */}
-      {rule.occurrence === "single" && (
-        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700">Start From</label>
-            <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-white p-1">
-              {(
-                [
-                  { value: null, label: "Fixed Cell" },
-                  { value: "top", label: "Top" },
-                  { value: "bottom", label: "Bottom" },
-                ] as const
-              ).map(({ value, label }) => {
-                const active = rule.rangeType === value;
+        {/* Single Occurrence: Start From (above Direction) */}
+        {rule.occurrence === "single" && (
+          <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+            <fieldset>
+              <legend className="mb-1 block font-semibold text-slate-700">Start From</legend>
+              <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100/80 p-1">
+                {(
+                  [
+                    {
+                      value: null,
+                      label: "Fixed Cell",
+                      desc: "Use a fixed A1 header cell and read the adjacent cell in the chosen direction.",
+                    },
+                    {
+                      value: "exact",
+                      label: "Exact Cell",
+                      desc: "Retrieve the value directly from this exact A1 cell (no direction offset).",
+                    },
+                    {
+                      value: "top",
+                      label: "Top",
+                      desc: "Scan top-to-bottom for matching text, then read in the chosen direction.",
+                    },
+                    {
+                      value: "bottom",
+                      label: "Bottom",
+                      desc: "Scan bottom-to-top for matching text, then read in the chosen direction.",
+                    },
+                  ] as const
+                ).map(({ value, label, desc }) => {
+                  const active = rule.rangeType === value;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={active}
+                      title={desc}
+                      onClick={() => update({ rangeType: value })}
+                      className={`rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
+                        active
+                          ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
+                          : "font-medium text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {isSingleSearchMode && (
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="font-semibold text-slate-700" htmlFor="single-search-value">
+                    Search Value
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                    <Search className="h-2.5 w-2.5" aria-hidden="true" />
+                    {rule.rangeType === "top" ? "Top → Bottom" : "Bottom → Top"}
+                  </span>
+                </div>
+                <input
+                  id="single-search-value"
+                  type="text"
+                  value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
+                  onChange={(e) => onChange({ ...rule, rangeValue: e.target.value })}
+                  placeholder="e.g. Grand Total:"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+                />
+                {searchResolution?.status === "found" && (
+                  <p
+                    role="status"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    Matched cell{" "}
+                    <code className="font-mono font-bold">{searchResolution.cellRef}</code>
+                  </p>
+                )}
+                {searchResolution?.status === "not_found" && (
+                  <p
+                    role="status"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700"
+                  >
+                    <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    Not found in active sheet (will emit <code>HEADER_NOT_FOUND</code>).
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!isSingleExactMode && (
+          <fieldset>
+            <legend className="mb-1 block font-semibold text-slate-700">Direction</legend>
+            <div
+              className={`grid gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 ${
+                rule.occurrence === "single" ? "grid-cols-2" : "grid-cols-3"
+              }`}
+            >
+              {(rule.occurrence === "single"
+                ? ([
+                    {
+                      value: "above",
+                      label: "Above",
+                      Icon: ArrowUp,
+                      desc: "Read the cell directly above the header cell.",
+                    },
+                    {
+                      value: "below",
+                      label: "Below",
+                      Icon: ArrowDown,
+                      desc: "Read the cell directly below the header cell.",
+                    },
+                    {
+                      value: "right",
+                      label: "Right",
+                      Icon: ArrowRight,
+                      desc: "Read the cell directly to the right of the header cell.",
+                    },
+                    {
+                      value: "left",
+                      label: "Left",
+                      Icon: ArrowLeft,
+                      desc: "Read the cell directly to the left of the header cell.",
+                    },
+                  ] as const)
+                : ([
+                    {
+                      value: "below",
+                      label: "Below",
+                      Icon: ArrowDown,
+                      desc: "Extract rows downward below a horizontal header row.",
+                    },
+                    {
+                      value: "right",
+                      label: "Right",
+                      Icon: ArrowRight,
+                      desc: "Extract columns rightward from a vertical header column.",
+                    },
+                    {
+                      value: "left",
+                      label: "Left",
+                      Icon: ArrowLeft,
+                      desc: "Extract columns leftward from a vertical header column.",
+                    },
+                  ] as const)
+              ).map(({ value, label, Icon, desc }) => {
+                const active = rule.direction === value;
                 return (
                   <button
-                    key={label}
+                    key={value}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => update({ rangeType: value })}
-                    className={`rounded py-1 text-[11px] transition ${
+                    title={desc}
+                    onClick={() => update({ direction: value })}
+                    className={`inline-flex items-center justify-center gap-1 rounded py-1.5 text-[11px] transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                       active
-                        ? "bg-indigo-600 font-semibold text-white shadow-xs"
-                        : "font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        ? "bg-white font-semibold text-accent-700 shadow-xs ring-1 ring-accent-200"
+                        : "font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                     }`}
                   >
-                    {label}
+                    <Icon className="h-3 w-3" aria-hidden="true" />
+                    <span>{label}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
+        )}
+      </div>
 
-          {isSingleSearchMode && (
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="font-semibold text-slate-700" htmlFor="single-search-value">
-                  Search Value
-                </label>
-                <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
-                  <Search className="h-2.5 w-2.5" />
-                  {rule.rangeType === "top" ? "Top → Bottom" : "Bottom → Top"}
-                </span>
-              </div>
-              <input
-                id="single-search-value"
-                type="text"
-                value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
-                onChange={(e) => onChange({ ...rule, rangeValue: e.target.value })}
-                placeholder="e.g. Grand Total:"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-              {searchResolution?.status === "found" && (
-                <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                  Matched cell <code className="font-mono font-bold">{searchResolution.cellRef}</code>
-                </p>
-              )}
-              {searchResolution?.status === "not_found" && (
-                <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  Not found in active sheet (will emit <code>HEADER_NOT_FOUND</code>).
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Header Range (hidden when Single is in Top/Bottom search mode) */}
+      {/* Header / Target Cell Range (hidden when Single is in Top/Bottom search mode) */}
       {!isSingleSearchMode && (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <label className="font-semibold text-slate-700">Header Range (A1)</label>
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200">
-              <Link2 className="h-2.5 w-2.5" />
+            <label
+              htmlFor="rule-header-start"
+              className="font-semibold text-slate-700"
+            >
+              {isSingleExactMode
+                ? "Target Cell (A1)"
+                : rule.occurrence === "single"
+                  ? "Header Cell (A1)"
+                  : "Header Range (A1)"}
+            </label>
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700 ring-1 ring-accent-200">
+              <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
               Linked to Grid
             </span>
           </div>
+          {isSingleExactMode && (
+            <p className="mb-1.5 text-[11px] text-slate-500">
+              Retrieves the value directly from this exact cell.
+            </p>
+          )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <span className="mb-0.5 block text-[10px] text-slate-500">Start</span>
-              <input
-                type="text"
-                value={rule.header?.start ?? ""}
-                onChange={(e) => {
-                  const start = e.target.value.toUpperCase().trim();
-                  const end = rule.occurrence === "single" ? start : (rule.header?.end ?? start);
-                  onChange({ ...rule, header: { start, end } });
-                }}
-                placeholder="A1"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
+          {rule.occurrence === "single" ? (
+            <input
+              id="rule-header-start"
+              type="text"
+              value={rule.header?.start ?? ""}
+              onChange={(e) => {
+                const start = e.target.value.toUpperCase().trim();
+                onChange({ ...rule, header: { start, end: start } });
+              }}
+              placeholder="A1"
+              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="rule-header-start" className="mb-0.5 block text-[10px] text-slate-600">
+                  Start
+                </label>
+                <input
+                  id="rule-header-start"
+                  type="text"
+                  value={rule.header?.start ?? ""}
+                  onChange={(e) => {
+                    const start = e.target.value.toUpperCase().trim();
+                    const end = rule.header?.end ?? start;
+                    onChange({ ...rule, header: { start, end } });
+                  }}
+                  placeholder="A1"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+                />
+              </div>
+              <div>
+                <label htmlFor="rule-header-end" className="mb-0.5 block text-[10px] text-slate-600">
+                  End
+                </label>
+                <input
+                  id="rule-header-end"
+                  type="text"
+                  value={rule.header?.end ?? ""}
+                  onChange={(e) => {
+                    const end = e.target.value.toUpperCase().trim();
+                    onChange({ ...rule, header: { start: rule.header?.start ?? end, end } });
+                  }}
+                  placeholder="D1"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+                />
+              </div>
             </div>
-            <div>
-              <span className="mb-0.5 block text-[10px] text-slate-500">End</span>
-              <input
-                type="text"
-                value={rule.header?.end ?? ""}
-                disabled={rule.occurrence === "single"}
-                onChange={(e) => {
-                  const end = e.target.value.toUpperCase().trim();
-                  onChange({ ...rule, header: { start: rule.header?.start ?? end, end } });
-                }}
-                placeholder="D1"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
-              />
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -305,25 +422,28 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
         <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
           <div>
             <label className="mb-1 block font-semibold text-slate-700" htmlFor="range-type-select">
-              Stopping Rule (`rangeType`)
+              Stopping Rule
             </label>
             <select
               id="range-type-select"
               value={rule.rangeType ?? "untilBlank"}
               onChange={(e) => update({ rangeType: e.target.value as RangeType })}
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
             >
-              <option value="untilBlank">untilBlank — stop at first blank row/col</option>
-              <option value="untilValue">untilValue — stop before matching text</option>
-              <option value="limiter">limiter — fixed count of records</option>
-              <option value="cellRange">cellRange — explicit end row or column</option>
+              <option value="untilBlank">Until Blank</option>
+              <option value="untilValue">Until Text</option>
+              <option value="limiter">Fixed Count</option>
+              <option value="cellRange">End Row / Col</option>
             </select>
           </div>
 
           {rule.rangeType === "limiter" && (
             <div>
-              <label className="mb-1 block font-semibold text-slate-700">Max Records</label>
+              <label htmlFor="rule-max-records" className="mb-1 block font-semibold text-slate-700">
+                Record Count
+              </label>
               <input
+                id="rule-max-records"
                 type="number"
                 min={1}
                 step={1}
@@ -332,31 +452,36 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
                   const num = Number.parseInt(e.target.value, 10);
                   onChange({ ...rule, rangeValue: Number.isNaN(num) ? null : num });
                 }}
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                placeholder="e.g. 5"
+                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
               />
             </div>
           )}
 
           {rule.rangeType === "untilValue" && (
             <div>
-              <label className="mb-1 block font-semibold text-slate-700">Stop Sentinel Text</label>
+              <label htmlFor="rule-stop-sentinel" className="mb-1 block font-semibold text-slate-700">
+                Stop Before Text
+              </label>
               <input
+                id="rule-stop-sentinel"
                 type="text"
                 value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
                 onChange={(e) => onChange({ ...rule, rangeValue: e.target.value })}
-                placeholder="e.g. Subtotal or YTD Total"
-                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                placeholder="e.g. Subtotal"
+                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
               />
             </div>
           )}
 
           {rule.rangeType === "cellRange" && (
             <div>
-              <label className="mb-1 block font-semibold text-slate-700">
-                {rule.direction === "below" ? "End Row Number (1-based)" : "End Column Letters"}
+              <label htmlFor="rule-cell-range-end" className="mb-1 block font-semibold text-slate-700">
+                {rule.direction === "below" ? "End Row" : "End Column"}
               </label>
               {rule.direction === "below" ? (
                 <input
+                  id="rule-cell-range-end"
                   type="number"
                   min={2}
                   step={1}
@@ -366,17 +491,18 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
                     onChange({ ...rule, rangeValue: Number.isNaN(num) ? null : num });
                   }}
                   placeholder="e.g. 20"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               ) : (
                 <input
+                  id="rule-cell-range-end"
                   type="text"
                   value={typeof rule.rangeValue === "string" ? rule.rangeValue : ""}
                   onChange={(e) =>
                     onChange({ ...rule, rangeValue: e.target.value.toUpperCase().trim() })
                   }
                   placeholder="e.g. F"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
                 />
               )}
             </div>
@@ -386,139 +512,84 @@ export function RuleForm({ rule, grid, issues, onChange }: RuleFormProps) {
 
       {/* Continuous Column Fields (Optional Alias Mapping) */}
       {rule.occurrence === "continuous" && (
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <label className="inline-flex items-center gap-1 font-semibold text-slate-700">
-              <Columns3 className="h-3 w-3 text-slate-500" />
+        <div className="space-y-2 rounded-lg border border-accent-200/70 bg-accent-50/35 p-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+              <Columns3 className="h-3.5 w-3.5 text-accent-600" aria-hidden="true" />
               Column Fields
-            </label>
+              {rule.columns && rule.columns.length > 0 && (
+                <span className="rounded-full bg-accent-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-accent-700">
+                  {rule.columns.length}
+                </span>
+              )}
+            </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                disabled={!grid || rule.header === null || rule.direction === "above"}
                 onClick={() => {
-                  if (rule.header !== null && rule.direction !== "above") {
+                  if (grid && rule.header !== null && rule.direction !== "above") {
                     const cols = extractHeaderColumns(grid, rule.header, rule.direction);
                     onChange({ ...rule, columns: cols });
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-200"
-                title="Auto-fill snake_case column keys from header cells"
+                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-45"
+                title={
+                  grid
+                    ? "Auto-fill snake_case column keys from header cells"
+                    : "Upload a sheet first to auto-fill from cells"
+                }
               >
-                <Sparkles className="h-2.5 w-2.5" />
+                <Sparkles className="h-3 w-3 text-accent-500" aria-hidden="true" />
                 Auto-fill
-              </button>
-              <button
-                type="button"
-                onClick={() => setColumnsModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100"
-                title="Edit column keys and label aliases"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-                Edit
               </button>
               {rule.columns && rule.columns.length > 0 && (
                 <button
                   type="button"
                   onClick={() => onChange({ ...rule, columns: null })}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="Clear custom column definitions"
+                  className="rounded p-1 text-slate-500 hover:bg-white hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   title="Clear custom column definitions"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={() => setColumnsModalOpen(true)}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-accent-200 bg-white px-3 py-2 text-xs font-semibold text-accent-700 shadow-2xs transition hover:border-accent-300 hover:bg-accent-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1"
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {rule.columns && rule.columns.length > 0
+                ? `Edit Column Fields (${rule.columns.length})`
+                : "Edit Column Fields"}
+            </span>
+          </button>
+
           {rule.columns && rule.columns.length > 0 ? (
-            <div className="flex flex-wrap gap-1 rounded-md border border-slate-200 bg-slate-50/70 p-2">
+            <div className="flex flex-wrap gap-1 rounded-md border border-slate-200 bg-white p-2">
               {rule.columns.map((col, idx) => (
                 <span
                   key={`${col.key}-${idx}`}
                   title={col.labels.length > 0 ? `Labels: ${col.labels.join("; ")}` : "Positional"}
-                  className="inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-700 ring-1 ring-slate-200"
+                  className="inline-flex items-center gap-1 rounded bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-700 ring-1 ring-slate-200"
                 >
                   {col.key}
                   {col.labels.length > 1 && (
-                    <span className="text-[9px] text-indigo-600">+{col.labels.length - 1}</span>
+                    <span className="text-[9px] text-accent-600">+{col.labels.length - 1}</span>
                   )}
                 </span>
               ))}
             </div>
           ) : (
-            <p className="rounded border border-dashed border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-400">
-              Optional. Click <strong>Auto-fill</strong> or <strong>Edit</strong> to map headers to{" "}
-              <code>snake_case</code> keys &amp; aliases.
+            <p className="text-[11px] leading-snug text-slate-600">
+              Open the column editor to customize <code>snake_case</code> keys and header aliases.
             </p>
           )}
-        </div>
-      )}
-
-      {/* Expected Header Text (Drift Detection) */}
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <label className="font-semibold text-slate-700">Expected Header Text</label>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleCaptureHeaders}
-              className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-200"
-              title="Read current header text from the sheet"
-            >
-              <Sparkles className="h-2.5 w-2.5" />
-              Capture
-            </button>
-            {rule.expectedHeaderText && rule.expectedHeaderText.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onChange({ ...rule, expectedHeaderText: null })}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                title="Disable drift check for this rule"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {rule.expectedHeaderText && rule.expectedHeaderText.length > 0 ? (
-          <div className="space-y-1">
-            {rule.expectedHeaderText.map((text, idx) => (
-              <input
-                key={idx}
-                type="text"
-                value={text}
-                onChange={(e) => {
-                  const nextArr = [...(rule.expectedHeaderText ?? [])];
-                  nextArr[idx] = e.target.value;
-                  onChange({ ...rule, expectedHeaderText: nextArr });
-                }}
-                placeholder={`Header #${idx + 1}`}
-                className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none"
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="rounded border border-dashed border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-400">
-            Optional. Click <strong>Capture</strong> to guard against layout drift (
-            <code>HEADER_MISMATCH</code>).
-          </p>
-        )}
-      </div>
-
-      {/* Inline Validation Issues */}
-      {issues.length > 0 && (
-        <div className="space-y-1 rounded-md border border-rose-200 bg-rose-50 p-2.5">
-          {issues.map((issue, idx) => (
-            <div key={idx} className="flex items-start gap-1.5 text-[11px] text-rose-700">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                <strong className="font-mono">
-                  {issue.path.length > 0 ? issue.path.join(".") : "rule"}
-                </strong>
-                : {issue.message}
-              </span>
-            </div>
-          ))}
         </div>
       )}
 
