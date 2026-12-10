@@ -72,7 +72,7 @@ export default async function DocsPage() {
       <header className="sticky top-0 z-30 border-t-2 border-b border-t-accent-600 border-b-slate-200 bg-white/90 text-slate-900 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
-            href="/home"
+            href="/"
             className="group flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
           >
             <BrandLogo className="h-8 w-8 shrink-0 drop-shadow-xs transition group-hover:scale-[1.03]" />
@@ -105,7 +105,7 @@ export default async function DocsPage() {
             </a>
 
             <Link
-              href="/"
+              href="/studio"
               className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 sm:px-3.5"
             >
               <span>Open Studio</span>
@@ -151,7 +151,7 @@ export default async function DocsPage() {
               </p>
               <div className="mt-4">
                 <Link
-                  href="/"
+                  href="/studio"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
                 >
                   <span>Open Excel Map Studio</span>

@@ -426,7 +426,7 @@ export function SiteFooter() {
           className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-medium text-slate-600 sm:gap-x-3"
         >
           <Link
-            href="/"
+            href="/studio"
             className="group inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
           >
             <FileSpreadsheet

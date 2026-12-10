@@ -59,7 +59,7 @@ export function TopBar({
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="flex items-center gap-2.5">
           <Link
-            href="/home"
+            href="/"
             aria-label="Go to Home"
             title="Go to Home"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2"
@@ -94,7 +94,7 @@ export function TopBar({
       {/* Right: Navigation & Config Actions */}
       <div className="flex flex-wrap items-center gap-1.5">
         <Link
-          href="/home"
+          href="/"
           className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
           <Home className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />

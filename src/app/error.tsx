@@ -46,7 +46,7 @@ export default function AppError({ error, reset }: GlobalErrorProps) {
           </button>
 
           <Link
-            href="/home"
+            href="/"
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             <Home className="h-3.5 w-3.5" />

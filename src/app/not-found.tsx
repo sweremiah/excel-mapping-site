@@ -18,14 +18,14 @@ export default function NotFoundPage() {
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
           <Link
-            href="/"
+            href="/studio"
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-accent-700"
           >
             <span>Open Studio</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <Link
-            href="/home"
+            href="/"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
           >
             <Home className="h-3.5 w-3.5 text-slate-500" />
