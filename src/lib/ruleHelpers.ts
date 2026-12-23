@@ -196,36 +196,63 @@ export function applySelectionToRule(
     }
   }
 
+  const isHeaderless = occurrence === "continuous" && rule.hasHeader === false;
   const nextExpected =
-    rule.expectedHeaderText !== null && rule.expectedHeaderText !== undefined
+    !isHeaderless &&
+    rule.expectedHeaderText !== null &&
+    rule.expectedHeaderText !== undefined
       ? captureExpectedHeaders(grid, header)
-      : rule.expectedHeaderText;
+      : isHeaderless
+        ? null
+        : rule.expectedHeaderText;
 
   let nextColumns = rule.columns;
   if (occurrence === "continuous" && direction !== "above") {
-    const extracted = extractHeaderColumns(grid, header, direction);
+    const extracted = extractHeaderColumns(grid, header, direction, {
+      hasHeader: !isHeaderless,
+    });
     if (rule.columns && rule.columns.length > 0) {
-      // Preserve custom key/label alias definitions for headers whose label still matches
-      const existingByLabel = new Map<string, (typeof rule.columns)[number]>();
-      for (const col of rule.columns) {
-        for (const lbl of col.labels) {
-          const norm = lbl.trim().toLowerCase();
-          if (norm.length > 0 && !existingByLabel.has(norm)) {
-            existingByLabel.set(norm, col);
+      if (isHeaderless) {
+        const existingByPosition = new Map<string, (typeof rule.columns)[number]>();
+        for (const col of rule.columns) {
+          if (col.position) {
+            existingByPosition.set(col.position.trim().toUpperCase(), col);
           }
         }
-      }
-      const usedKeys = new Set<string>();
-      nextColumns = extracted.map((fresh) => {
-        const firstLabel = fresh.labels[0]?.trim().toLowerCase();
-        const prev = firstLabel ? existingByLabel.get(firstLabel) : undefined;
-        if (prev && !usedKeys.has(prev.key)) {
-          usedKeys.add(prev.key);
-          return prev;
+        const usedKeys = new Set<string>();
+        nextColumns = extracted.map((fresh) => {
+          const posKey = fresh.position?.trim().toUpperCase();
+          const prev = posKey ? existingByPosition.get(posKey) : undefined;
+          if (prev && !usedKeys.has(prev.key)) {
+            usedKeys.add(prev.key);
+            return prev;
+          }
+          usedKeys.add(fresh.key);
+          return fresh;
+        });
+      } else {
+        // Preserve custom key/label alias definitions for headers whose label still matches
+        const existingByLabel = new Map<string, (typeof rule.columns)[number]>();
+        for (const col of rule.columns) {
+          for (const lbl of col.labels) {
+            const norm = lbl.trim().toLowerCase();
+            if (norm.length > 0 && !existingByLabel.has(norm)) {
+              existingByLabel.set(norm, col);
+            }
+          }
         }
-        usedKeys.add(fresh.key);
-        return fresh;
-      });
+        const usedKeys = new Set<string>();
+        nextColumns = extracted.map((fresh) => {
+          const firstLabel = fresh.labels[0]?.trim().toLowerCase();
+          const prev = firstLabel ? existingByLabel.get(firstLabel) : undefined;
+          if (prev && !usedKeys.has(prev.key)) {
+            usedKeys.add(prev.key);
+            return prev;
+          }
+          usedKeys.add(fresh.key);
+          return fresh;
+        });
+      }
     } else {
       nextColumns = extracted.length > 0 ? extracted : null;
     }
@@ -283,9 +310,10 @@ export function moveRuleHeader(
 }
 
 /**
- * Ensures dependent fields (rangeType, rangeValue, header.end, direction) remain spec-valid after edits.
+ * Ensures dependent fields (rangeType, rangeValue, header.end, direction, hasHeader, parentKey, skipBlank, primary)
+ * remain spec-valid after edits.
  */
-export function normalizeRule(rule: MappingRule): MappingRule {
+export function normalizeRule(rule: MappingRule, allRules?: readonly MappingRule[]): MappingRule {
   const next: MappingRule = { ...rule };
 
   if (next.occurrence === "single") {
@@ -295,39 +323,70 @@ export function normalizeRule(rule: MappingRule): MappingRule {
         ? [next.expectedHeaderText[0]!]
         : next.expectedHeaderText;
 
+    const baseSingle = {
+      ...next,
+      columns: null,
+      skipBlank: undefined,
+      hasHeader: undefined,
+      parentKey: undefined,
+      primary: undefined,
+      expectedHeaderText,
+    };
+
     if (isSearchMode) {
       return {
-        ...next,
+        ...baseSingle,
         header: null,
         rangeType: next.rangeType,
         rangeValue: typeof next.rangeValue === "string" ? next.rangeValue : "",
-        columns: null,
-        expectedHeaderText,
       };
     }
 
     const fixedStart = next.header?.start || "A1";
     const isExactMode = next.rangeType === "exact";
     return {
-      ...next,
+      ...baseSingle,
       header: { start: fixedStart, end: fixedStart },
       rangeType: isExactMode ? "exact" : null,
       rangeValue: null,
-      columns: null,
-      expectedHeaderText,
     };
   }
 
   // occurrence === "continuous"
-  const direction: Direction = next.direction === "above" ? "below" : next.direction;
+  const hasHeader = next.hasHeader ?? true;
+  const parentKey = !hasHeader && next.parentKey ? next.parentKey : null;
+  const parentRule =
+    parentKey && allRules ? allRules.find((r) => r.key === parentKey) ?? null : null;
+
+  const direction: Direction =
+    parentRule && parentRule.direction !== "above"
+      ? parentRule.direction
+      : next.direction === "above"
+        ? "below"
+        : next.direction;
+
+  const rawRangeType = parentRule ? parentRule.rangeType : next.rangeType;
   const rangeType: ContinuousRangeType =
-    next.rangeType === "cellRange" ||
-    next.rangeType === "limiter" ||
-    next.rangeType === "untilValue" ||
-    next.rangeType === "untilBlank"
-      ? next.rangeType
+    rawRangeType === "cellRange" ||
+    rawRangeType === "limiter" ||
+    rawRangeType === "untilValue" ||
+    rawRangeType === "untilBlank"
+      ? rawRangeType
       : "untilBlank";
-  let rangeValue = next.rangeValue;
+
+  let rangeValue = parentRule ? parentRule.rangeValue : next.rangeValue;
+  const skipBlank =
+    rangeType === "untilBlank"
+      ? undefined
+      : parentRule
+        ? parentRule.skipBlank
+          ? true
+          : undefined
+        : next.skipBlank
+          ? true
+          : undefined;
+  const primary = hasHeader && !parentKey && next.primary ? true : undefined;
+
   let header: HeaderRange = next.header ?? { start: "A1", end: "A1" };
 
   if (rangeType === "untilBlank") {
@@ -343,17 +402,19 @@ export function normalizeRule(rule: MappingRule): MappingRule {
   } else if (rangeType === "cellRange") {
     const startAddr = parseCellAddress(header.start);
     if (direction === "below") {
-      const minRow = startAddr ? startAddr.row + 2 : 10; // 1-based row > header row
+      const minRow = startAddr ? (hasHeader ? startAddr.row + 2 : startAddr.row + 1) : 10;
       if (typeof rangeValue !== "number" || !Number.isInteger(rangeValue) || rangeValue < minRow) {
         rangeValue = minRow + 4;
       }
     } else if (direction === "right") {
       const currentCol = typeof rangeValue === "string" ? colLettersToIndex(rangeValue) : null;
-      const isValidRight = currentCol !== null && (!startAddr || currentCol > startAddr.col);
+      const isValidRight =
+        currentCol !== null &&
+        (!startAddr || (hasHeader ? currentCol > startAddr.col : currentCol >= startAddr.col));
       if (!isValidRight) {
         if (!startAddr) {
           rangeValue = "E";
-        } else if (startAddr.col >= MAX_EXCEL_COLUMN) {
+        } else if (hasHeader && startAddr.col >= MAX_EXCEL_COLUMN) {
           rangeValue = null;
         } else {
           rangeValue = indexToColLetters(Math.min(startAddr.col + 4, MAX_EXCEL_COLUMN));
@@ -362,11 +423,13 @@ export function normalizeRule(rule: MappingRule): MappingRule {
     } else {
       // left
       const currentCol = typeof rangeValue === "string" ? colLettersToIndex(rangeValue) : null;
-      const isValidLeft = currentCol !== null && (!startAddr || currentCol < startAddr.col);
+      const isValidLeft =
+        currentCol !== null &&
+        (!startAddr || (hasHeader ? currentCol < startAddr.col : currentCol <= startAddr.col));
       if (!isValidLeft) {
         if (!startAddr) {
           rangeValue = "A";
-        } else if (startAddr.col > 0) {
+        } else if (startAddr.col > 0 || !hasHeader) {
           rangeValue = indexToColLetters(Math.max(0, startAddr.col - 4));
         } else {
           rangeValue = null;
@@ -392,8 +455,9 @@ export function normalizeRule(rule: MappingRule): MappingRule {
     }
   }
 
-  const expectedHeaderText =
-    headerCollapsed && next.expectedHeaderText && next.expectedHeaderText.length > 1
+  const expectedHeaderText = !hasHeader
+    ? null
+    : headerCollapsed && next.expectedHeaderText && next.expectedHeaderText.length > 1
       ? [next.expectedHeaderText[0]!]
       : next.expectedHeaderText;
 
@@ -404,5 +468,9 @@ export function normalizeRule(rule: MappingRule): MappingRule {
     rangeType,
     rangeValue,
     expectedHeaderText,
+    hasHeader: hasHeader ? undefined : false,
+    parentKey: parentKey ?? undefined,
+    skipBlank,
+    primary,
   };
 }

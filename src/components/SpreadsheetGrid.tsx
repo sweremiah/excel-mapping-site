@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   formatA1Ref,
@@ -13,13 +13,17 @@ import {
   type ResolvedRanges,
 } from "excel-mapping";
 import {
+  Check,
   EyeOff,
   MousePointerClick,
   PanelLeft,
   PanelRight,
   Plus,
   Redo2,
+  RotateCcw,
   Undo2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { getRuleColor, type RuleColor } from "@/lib/colors";
 import { snapSelectionToHeader } from "@/lib/ruleHelpers";
@@ -55,9 +59,18 @@ interface SpreadsheetGridProps {
   readonly onFocusRule: (ruleIndex: number) => void;
 }
 
-const ROW_HEIGHT = 30;
-const COL_WIDTH = 132;
-const ROW_GUTTER_WIDTH = 48;
+const BASE_ROW_HEIGHT = 30;
+const BASE_COL_WIDTH = 132;
+const BASE_ROW_GUTTER_WIDTH = 48;
+const MIN_ZOOM = 50;
+const MAX_ZOOM = 150;
+const ZOOM_STEP = 10;
+const ZOOM_PRESETS = [50, 75, 90, 100, 125, 150] as const;
+const ZOOM_STORAGE_KEY = "excel-map-studio-zoom";
+
+function clampZoom(value: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value)));
+}
 
 function rangeContains(range: CellRange, row: number, col: number): boolean {
   return (
@@ -92,15 +105,134 @@ export function SpreadsheetGrid({
   onFocusRule,
 }: SpreadsheetGridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const zoomMenuRef = useRef<HTMLDivElement | null>(null);
   const nextRuleColor = getRuleColor(nextRuleColorIndex);
   const activePreviewColor =
     selectedRuleIndex !== null ? getRuleColor(selectedRuleIndex) : nextRuleColor;
+  const [zoom, setZoom] = useState<number>(100);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  const prevScaleRef = useRef<number>(1);
+  const pendingScrollAnchorRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const [dragMode, setDragMode] = useState<"select" | "move" | "resize" | null>(null);
   const [dragAnchor, setDragAnchor] = useState<CellAddress | null>(null);
   const [dragFocus, setDragFocus] = useState<CellAddress | null>(null);
   const [hoveredCell, setHoveredCell] = useState<CellAddress | null>(null);
   const [clickedCell, setClickedCell] = useState<CellAddress | null>(null);
   const [inspectingCell, setInspectingCell] = useState<CellAddress | null>(null);
+
+  // Hydrate persisted zoom preference after mount (avoids SSR mismatch)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ZOOM_STORAGE_KEY);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setZoom(clampZoom(parsed));
+        }
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ZOOM_STORAGE_KEY, String(zoom));
+    } catch {
+      // Ignore storage access failures
+    }
+  }, [zoom]);
+
+  const handleZoomIn = useCallback(() => {
+    setZoom((prev) => clampZoom(prev + ZOOM_STEP));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoom((prev) => clampZoom(prev - ZOOM_STEP));
+  }, []);
+
+  const handleZoomReset = useCallback(() => {
+    setZoom(100);
+    setZoomMenuOpen(false);
+  }, []);
+
+  // Close zoom preset menu on outside click or Escape
+  useEffect(() => {
+    if (!zoomMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (zoomMenuRef.current && !zoomMenuRef.current.contains(e.target as Node)) {
+        setZoomMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setZoomMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [zoomMenuOpen]);
+
+  // Ctrl/Cmd + Scroll Wheel zooms the grid around the cursor
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      pendingScrollAnchorRef.current = { clientX: e.clientX, clientY: e.clientY };
+      const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      setZoom((prev) => clampZoom(prev + delta));
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  // Keyboard shortcuts: Ctrl/Cmd + (+ / - / 0)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === "0") {
+        e.preventDefault();
+        handleZoomReset();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleZoomIn, handleZoomOut, handleZoomReset]);
+
+  const scale = zoom / 100;
+  const rowHeight = Math.max(15, Math.round(BASE_ROW_HEIGHT * scale));
+  const colWidth = Math.max(66, Math.round(BASE_COL_WIDTH * scale));
+  const rowGutterWidth = Math.max(32, Math.round(BASE_ROW_GUTTER_WIDTH * scale));
+  const cellFontSize = Math.max(8, Math.round(12 * scale * 10) / 10);
+  const headerFontSize = Math.max(8, Math.round(11 * scale * 10) / 10);
+  const cornerFontSize = Math.max(7, Math.round(10 * scale * 10) / 10);
+  const pillFontSize = Math.max(8, Math.round(9 * scale * 10) / 10);
+  const cellPaddingX = Math.max(4, Math.round(8 * scale));
+  const cellLineHeight = Math.max(12, rowHeight - 2);
 
   // Reset clicked/inspecting cell when switching sheets/workbooks
   useEffect(() => {
@@ -114,7 +246,7 @@ export function SpreadsheetGrid({
   const rowVirtualizer = useVirtualizer({
     count: displayRowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 12,
   });
 
@@ -122,9 +254,37 @@ export function SpreadsheetGrid({
     horizontal: true,
     count: displayColCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => COL_WIDTH,
+    estimateSize: () => colWidth,
     overscan: 6,
   });
+
+  // Re-measure virtualized rows/columns and anchor scroll position when zoom changes
+  useLayoutEffect(() => {
+    rowVirtualizer.measure();
+    colVirtualizer.measure();
+
+    const prevScale = prevScaleRef.current;
+    if (prevScale !== scale && scrollRef.current) {
+      const el = scrollRef.current;
+      const ratio = scale / prevScale;
+      const pendingAnchor = pendingScrollAnchorRef.current;
+
+      if (pendingAnchor) {
+        const rect = el.getBoundingClientRect();
+        const anchorX = pendingAnchor.clientX - rect.left;
+        const anchorY = pendingAnchor.clientY - rect.top;
+        el.scrollLeft = Math.max(0, (el.scrollLeft + anchorX) * ratio - anchorX);
+        el.scrollTop = Math.max(0, (el.scrollTop + anchorY) * ratio - anchorY);
+        pendingScrollAnchorRef.current = null;
+      } else {
+        const centerX = el.clientWidth / 2;
+        const centerY = el.clientHeight / 2;
+        el.scrollLeft = Math.max(0, (el.scrollLeft + centerX) * ratio - centerX);
+        el.scrollTop = Math.max(0, (el.scrollTop + centerY) * ratio - centerY);
+      }
+    }
+    prevScaleRef.current = scale;
+  }, [rowHeight, colWidth, scale, rowVirtualizer, colVirtualizer]);
 
   // Compute clamped move preview when dragging the selected rule's header
   const movePreview = useMemo<{
@@ -382,7 +542,7 @@ export function SpreadsheetGrid({
 
   const formulaBarText = clickedCellInfo ? clickedCellInfo.text : hoveredCellInfo?.text;
 
-  const totalWidth = ROW_GUTTER_WIDTH + colVirtualizer.getTotalSize();
+  const totalWidth = rowGutterWidth + colVirtualizer.getTotalSize();
   const virtualCols = colVirtualizer.getVirtualItems();
 
   return (
@@ -417,6 +577,92 @@ export function SpreadsheetGrid({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* Zoom Controls */}
+          <div
+            ref={zoomMenuRef}
+            data-keep-selection="true"
+            className="relative inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5"
+          >
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={zoom <= MIN_ZOOM}
+              title="Zoom out (Ctrl+-)"
+              aria-label="Zoom out"
+              className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+            <button
+              type="button"
+              onClick={() => setZoomMenuOpen((open) => !open)}
+              onDoubleClick={handleZoomReset}
+              title="Zoom level (click for presets, double-click to reset to 100%)"
+              aria-label={`Zoom level ${zoom}%`}
+              aria-expanded={zoomMenuOpen}
+              aria-haspopup="menu"
+              className="inline-flex min-w-[44px] items-center justify-center rounded px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition hover:bg-slate-100"
+            >
+              {zoom}%
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={zoom >= MAX_ZOOM}
+              title="Zoom in (Ctrl++)"
+              aria-label="Zoom in"
+              className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+
+            {zoomMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Zoom presets"
+                className="absolute top-full right-0 z-50 mt-1.5 w-32 rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+              >
+                {ZOOM_PRESETS.map((preset) => {
+                  const isActive = zoom === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      onClick={() => {
+                        setZoom(preset);
+                        setZoomMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between px-2.5 py-1 text-left font-mono text-[11px] transition hover:bg-slate-100 ${
+                        isActive ? "font-semibold text-accent-700" : "text-slate-700"
+                      }`}
+                    >
+                      <span>{preset}%</span>
+                      {isActive && <Check className="h-3 w-3 text-accent-600" />}
+                    </button>
+                  );
+                })}
+                {zoom !== 100 && (
+                  <>
+                    <div className="my-1 h-px bg-slate-200" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleZoomReset}
+                      className="flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Reset (100%)</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Undo / Redo for cell mappings */}
           <div className="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5">
             <button
@@ -496,18 +742,18 @@ export function SpreadsheetGrid({
         <div
           style={{
             width: totalWidth,
-            height: ROW_HEIGHT + rowVirtualizer.getTotalSize(),
+            height: rowHeight + rowVirtualizer.getTotalSize(),
             position: "relative",
           }}
         >
           {/* Sticky Column Header Row */}
           <div
-            className="sticky top-0 z-30 border-b border-slate-300 bg-slate-100 text-[11px] font-semibold text-slate-600"
-            style={{ height: ROW_HEIGHT, width: totalWidth }}
+            className="sticky top-0 z-30 border-b border-slate-300 bg-slate-100 font-semibold text-slate-600"
+            style={{ height: rowHeight, width: totalWidth, fontSize: headerFontSize }}
           >
             <div
-              className="sticky left-0 z-40 flex shrink-0 items-center justify-center border-r border-slate-300 bg-slate-200/80 text-[10px] text-slate-500"
-              style={{ width: ROW_GUTTER_WIDTH, height: ROW_HEIGHT }}
+              className="sticky left-0 z-40 flex shrink-0 items-center justify-center border-r border-slate-300 bg-slate-200/80 text-slate-500"
+              style={{ width: rowGutterWidth, height: rowHeight, fontSize: cornerFontSize }}
             >
               A1
             </div>
@@ -524,9 +770,9 @@ export function SpreadsheetGrid({
                     isInPreview ? "bg-accent-100 text-accent-700" : ""
                   }`}
                   style={{
-                    left: ROW_GUTTER_WIDTH + virtualCol.start,
-                    width: COL_WIDTH,
-                    height: ROW_HEIGHT,
+                    left: rowGutterWidth + virtualCol.start,
+                    width: colWidth,
+                    height: rowHeight,
                   }}
                 >
                   {indexToColLetters(col)}
@@ -549,19 +795,19 @@ export function SpreadsheetGrid({
                 key={row}
                 className={`absolute left-0 flex ${isHidden ? "opacity-55" : ""}`}
                 style={{
-                  top: ROW_HEIGHT + virtualRow.start,
-                  height: ROW_HEIGHT,
+                  top: rowHeight + virtualRow.start,
+                  height: rowHeight,
                   width: totalWidth,
                 }}
               >
                 {/* Sticky Row Number Gutter */}
                 <div
-                  className={`sticky left-0 z-20 flex shrink-0 items-center justify-center gap-0.5 border-r border-b border-slate-200 font-mono text-[11px] ${
+                  className={`sticky left-0 z-20 flex shrink-0 items-center justify-center gap-0.5 border-r border-b border-slate-200 font-mono ${
                     isRowInPreview
                       ? "bg-accent-100 font-semibold text-accent-700"
                       : "bg-slate-100 text-slate-500"
                   }`}
-                  style={{ width: ROW_GUTTER_WIDTH, height: ROW_HEIGHT }}
+                  style={{ width: rowGutterWidth, height: rowHeight, fontSize: headerFontSize }}
                   title={isHidden ? `Row ${row + 1} (hidden in workbook)` : `Row ${row + 1}`}
                 >
                   <span>{row + 1}</span>
@@ -667,7 +913,7 @@ export function SpreadsheetGrid({
                       onDoubleClick={() => {
                         handleCellDoubleClick(row, col);
                       }}
-                      className={`absolute top-0 border-r border-b border-slate-200/90 px-2 text-[12px] leading-[28px] transition-[background-color,box-shadow] duration-200 ease-out ${
+                      className={`absolute top-0 border-r border-b border-slate-200/90 transition-[background-color,box-shadow] duration-200 ease-out ${
                         isInspecting
                           ? "z-40"
                           : isPendingEndCell || isResizeStartCell || isResizeEndCell
@@ -679,9 +925,13 @@ export function SpreadsheetGrid({
                         isInsideSelectedHeader && dragMode !== "move" ? "cursor-grab" : ""
                       }`}
                       style={{
-                        left: ROW_GUTTER_WIDTH + virtualCol.start,
-                        width: COL_WIDTH,
-                        height: ROW_HEIGHT,
+                        left: rowGutterWidth + virtualCol.start,
+                        width: colWidth,
+                        height: rowHeight,
+                        paddingLeft: cellPaddingX,
+                        paddingRight: cellPaddingX,
+                        fontSize: cellFontSize,
+                        lineHeight: `${cellLineHeight}px`,
                         backgroundColor: cellBg,
                         boxShadow,
                       }}
@@ -706,17 +956,23 @@ export function SpreadsheetGrid({
                           }}
                           onBlur={() => setInspectingCell(null)}
                           style={{
-                            width: Math.max(spanCols * COL_WIDTH, COL_WIDTH),
-                            height: Math.max(spanRows * ROW_HEIGHT, ROW_HEIGHT),
+                            width: Math.max(spanCols * colWidth, colWidth),
+                            height: Math.max(spanRows * rowHeight, rowHeight),
+                            paddingLeft: cellPaddingX,
+                            paddingRight: cellPaddingX,
+                            fontSize: cellFontSize,
                           }}
-                          className="absolute top-0 left-0 z-40 cursor-text border-0 bg-white px-2 text-[12px] text-slate-900 shadow-md ring-2 ring-accent-500 select-text focus:outline-none"
+                          className="absolute top-0 left-0 z-40 cursor-text border-0 bg-white text-slate-900 shadow-md ring-2 ring-accent-500 select-text focus:outline-none"
                         />
                       ) : isMergeOrigin && (spanCols > 1 || spanRows > 1) ? (
                         <div
-                          className="pointer-events-none absolute top-0 left-0 flex items-center truncate border-r border-b border-slate-300 bg-slate-50/95 px-2.5 text-[12px] font-semibold text-slate-800"
+                          className="pointer-events-none absolute top-0 left-0 flex items-center truncate border-r border-b border-slate-300 bg-slate-50/95 font-semibold text-slate-800"
                           style={{
-                            width: spanCols * COL_WIDTH,
-                            height: spanRows * ROW_HEIGHT,
+                            width: spanCols * colWidth,
+                            height: spanRows * rowHeight,
+                            paddingLeft: Math.max(4, Math.round(10 * scale)),
+                            paddingRight: Math.max(4, Math.round(10 * scale)),
+                            fontSize: cellFontSize,
                             backgroundColor: cellBg ?? undefined,
                             boxShadow,
                           }}
@@ -736,12 +992,14 @@ export function SpreadsheetGrid({
                             e.stopPropagation();
                             onFocusRule(headerMatch.ruleIndex);
                           }}
-                          className={`absolute -top-2.5 left-1 z-20 rounded px-1.5 py-0 text-[9px] font-bold tracking-wide shadow-sm transition-all hover:scale-105 ${
+                          className={`absolute -top-2.5 left-1 z-20 rounded px-1.5 py-0 font-bold tracking-wide shadow-sm transition-all hover:scale-105 ${
                             isFocusedRule ? "opacity-100" : "opacity-60"
                           }`}
                           style={{
                             backgroundColor: headerMatch.color.badgeBg,
                             color: headerMatch.color.badgeText,
+                            fontSize: pillFontSize,
+                            lineHeight: "1.4",
                           }}
                           title={`Select rule "${headerMatch.key}"`}
                         >
@@ -762,7 +1020,7 @@ export function SpreadsheetGrid({
                             }
                             style={
                               spanCols > 1
-                                ? { left: spanCols * COL_WIDTH - 4 }
+                                ? { left: spanCols * colWidth - 4 }
                                 : undefined
                             }
                             className={`group/edge absolute top-0 z-30 flex h-full w-2 cursor-ew-resize items-center justify-center ${
@@ -803,7 +1061,7 @@ export function SpreadsheetGrid({
                             }
                             style={
                               spanRows > 1
-                                ? { top: spanRows * ROW_HEIGHT - 4 }
+                                ? { top: spanRows * rowHeight - 4 }
                                 : undefined
                             }
                             className={`group/edge absolute left-0 z-30 flex h-2 w-full cursor-ns-resize items-center justify-center ${
@@ -844,7 +1102,7 @@ export function SpreadsheetGrid({
                           style={{
                             backgroundColor: nextRuleColor.badgeBg,
                             color: nextRuleColor.badgeText,
-                            ...(spanCols > 1 ? { left: spanCols * COL_WIDTH - 10 } : {}),
+                            ...(spanCols > 1 ? { left: spanCols * colWidth - 10 } : {}),
                           }}
                           className={`absolute -top-2.5 z-30 flex h-5 w-5 items-center justify-center rounded-full shadow-md ring-2 ring-white transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                             spanCols > 1 ? "" : "-right-2.5"

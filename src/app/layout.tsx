@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Excel Map Studio — Visual Mapping Designer",
   description:
-    "Visually build, preview, and export declarative excel-mapping JSON configurations directly in your browser.",
+    "Turn messy, non-tabular Excel and CSV files into structured JSON using your own mapping config. Visually build, test, and export declarative excel-mapping JSON configurations directly in your browser.",
 };
 
 export default function RootLayout({
