@@ -18,8 +18,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       excel-mapping:
-        specifier: npm:@jeremiahmanalang/excel-mapping@^0.2.0
-        version: '@jeremiahmanalang/excel-mapping@0.2.0'
+        specifier: npm:@jeremiahmanalang/excel-mapping@^0.2.1
+        version: '@jeremiahmanalang/excel-mapping@0.2.1'
       framer-motion:
         specifier: ^15.0.1
         version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -229,8 +229,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@jeremiahmanalang/excel-mapping@0.2.0':
-    resolution: {integrity: sha512-XAF6mMXVCrRXl5Ji+8lIacq2t9bm1+s6zWtlp4GMT7Csg6EliFJHmdR61VkQbbL8voF6cmtYBC5HuzPJSdOyOw==}
+  '@jeremiahmanalang/excel-mapping@0.2.1':
+    resolution: {integrity: sha512-tah7qWCLauSYv4ycA8m6khy1FptRdcmSEHdZ28Jdwiz8PueyD2ad0HPCu6lriDkEDmimrkpKNcmFGkSHV9IU2w==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -840,7 +840,7 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@jeremiahmanalang/excel-mapping@0.2.0':
+  '@jeremiahmanalang/excel-mapping@0.2.1':
     dependencies:
       zod: 4.6.7
 
