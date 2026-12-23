@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
+  Compass,
   FileJson,
   FileSpreadsheet,
   Grid3x3,
@@ -14,6 +15,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { CodeUsageSection } from "@/components/CodeUsageSection";
 import { InteractiveGridSection } from "@/components/InteractiveGridSection";
 import { InteractiveHeroSheet } from "@/components/InteractiveHeroSheet";
+import { LandingTourPrompt } from "@/components/LandingTourPrompt";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SuggestionsBoard } from "@/components/SuggestionsBoard";
 import { EXTERNAL_LINKS } from "@/lib/links";
@@ -22,7 +24,7 @@ import { formatDownloadCount, getNpmDownloadStats } from "@/lib/npmStats";
 export const metadata: Metadata = {
   title: "Excel Map Studio — Visual Mapping Designer",
   description:
-    "Visually design declarative JSON mappings for @jeremiahmanalang/excel-mapping. Click and drag cells in your browser, preview extracted JSON live, and run it in Node.js, browsers, or CLI.",
+    "Turn messy, non-tabular Excel and CSV files into structured JSON using your own mapping config. Build and test declarative JSON mappings visually in your browser, then run them in Node.js, browsers, or CLI.",
 };
 
 export default async function HomeLandingPage() {
@@ -30,6 +32,7 @@ export default async function HomeLandingPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900">
+      <LandingTourPrompt />
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-t-2 border-b border-t-accent-600 border-b-slate-200 bg-white/90 text-slate-900 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -44,6 +47,13 @@ export default async function HomeLandingPage() {
           </Link>
 
           <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-5">
+            <Link
+              href="/studio?tour=1"
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 transition hover:text-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600"
+            >
+              <Compass className="h-3.5 w-3.5 text-accent-600" aria-hidden="true" />
+              <span>Tour</span>
+            </Link>
             <Link
               href="/docs"
               className="rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600"
@@ -66,7 +76,7 @@ export default async function HomeLandingPage() {
 
             <Link
               href="/studio"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 sm:px-3.5"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-accent-400 hover:bg-accent-50 hover:text-accent-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 sm:px-3.5"
             >
               <span>Open Studio</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -82,23 +92,28 @@ export default async function HomeLandingPage() {
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:py-20">
             {/* Hero Copy */}
             <div className="lg:col-span-5">
-              <h1 className="text-balance text-3xl font-bold tracking-[-0.03em] text-slate-950 sm:text-4xl lg:text-[2.65rem] lg:leading-[1.12]">
-                Turn messy spreadsheets into clean, portable JSON mappings.
+              <h1 className="text-balance text-3xl font-bold tracking-[-0.03em] text-slate-950 sm:text-4xl lg:text-[2.6rem] lg:leading-[1.12]">
+                Turn messy, non-tabular Excel &amp; CSV files into structured JSON{" "}
+                <span className="text-accent-700">using your own mapping config.</span>
               </h1>
 
-              <p className="mt-5 max-w-[54ch] text-base leading-relaxed text-slate-600">
-                Design declarative extraction configs visually in your browser, preview live JSON
-                output on real cells, and run the exported config anywhere with{" "}
+              <p className="mt-4 max-w-[50ch] text-base leading-relaxed text-slate-600">
+                Data extraction is driven by{" "}
+                <strong className="font-semibold text-slate-900">
+                  a mapping config you define
+                </strong>
+                . Click cells in the visual Studio to build yours (or author the JSON directly),
+                test it against real files, and run it anywhere with{" "}
                 <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[13px] text-slate-800">
                   {EXTERNAL_LINKS.npmPackageName}
                 </code>
                 .
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
                   href="/studio"
-                  className="inline-flex items-center gap-2 rounded-lg bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-6 py-3.5 text-base font-semibold text-white shadow-[0_10px_24px_-8px_rgba(4,120,87,0.5)] transition hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
                 >
                   <span>Open Excel Map Studio</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -106,14 +121,14 @@ export default async function HomeLandingPage() {
 
                 <a
                   href="#install"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
                 >
                   <span>Install npm package</span>
                 </a>
               </div>
 
               {/* Grounded factual strip */}
-              <dl className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-slate-200/80 pt-5 text-xs text-slate-600">
+              <dl className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-slate-200/80 pt-5 text-xs text-slate-600">
                 <div className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-accent-600" aria-hidden="true" />
                   <dt className="sr-only">Privacy</dt>
@@ -126,8 +141,8 @@ export default async function HomeLandingPage() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Layers className="h-4 w-4 text-accent-600" aria-hidden="true" />
-                  <dt className="sr-only">Specification</dt>
-                  <dd className="font-mono text-xs text-slate-700">specVersion: 1</dd>
+                  <dt className="sr-only">Zero uploads</dt>
+                  <dd className="font-medium text-slate-700">Zero server uploads</dd>
                 </div>
               </dl>
             </div>
@@ -147,7 +162,11 @@ export default async function HomeLandingPage() {
                 Built for developers tired of brittle cell-loop parsers
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
-                The Studio runs the exact same{" "}
+                Instead of guessing your spreadsheet layout, you provide your own{" "}
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs text-slate-800 ring-1 ring-slate-200">
+                  *.mapping.json
+                </code>{" "}
+                config to retrieve exact fields. The Studio runs the same{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs text-slate-800 ring-1 ring-slate-200">
                   excel-mapping
                 </code>{" "}
@@ -235,13 +254,15 @@ export default async function HomeLandingPage() {
                     <FileJson className="h-4 w-4 text-accent-600" aria-hidden="true" />
                   </div>
                   <h3 className="mt-4 text-base font-semibold tracking-tight text-slate-950">
-                    Portable JSON Configs
+                    Your Own Portable Mapping Config
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">
                     Normalize output keys to{" "}
                     <code className="font-mono text-xs text-slate-800">snake_case</code>, define
-                    column label aliases for shifting vendor templates, and export spec-valid JSON
-                    for production—without uploading a workbook.
+                    column label aliases for shifting vendor templates, and export the spec-valid
+                    JSON config you pass to{" "}
+                    <code className="font-mono text-xs text-slate-800">extract()</code> to retrieve
+                    your data in production.
                   </p>
                 </div>
 

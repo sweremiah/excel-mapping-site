@@ -26,10 +26,10 @@ const CODE_SNIPPETS: Record<
     label: "Browser & Node",
     filename: "extract.ts",
     code: `import { extract, type MappingConfig } from "${PKG}";
-import mappingConfig from "./invoice.mapping.json";
+import rawConfig from "./invoice.mapping.json";
 
 // Works in Node.js (20+), browsers, Bun, and Deno
-const config: MappingConfig = mappingConfig;
+const config = rawConfig as MappingConfig;
 
 const result = await extract(fileBytes, config, {
   valueMode: "formatted", // or "raw" for native numbers & Dates
@@ -47,8 +47,12 @@ console.log(result.warnings); // []`,
   "node-path": {
     label: "Node File Path",
     filename: "server-job.ts",
-    code: `import { extractFromPath } from "${PKG}/node";
-import config from "./invoice.mapping.json";
+    code: `import { readFile } from "node:fs/promises";
+import { extractFromPath, type MappingConfig } from "${PKG}/node";
+
+const config = JSON.parse(
+  await readFile("./invoice.mapping.json", "utf8"),
+) as MappingConfig;
 
 // Checks fs.stat() against maxFileBytes before reading into memory
 const result = await extractFromPath("./uploads/invoice.xlsx", config, {
@@ -65,17 +69,17 @@ return result.fields;`,
   cli: {
     label: "CLI (Any Language)",
     filename: "terminal",
-    code: `# Extract structured JSON from Python, Go, Java, C#, or shell scripts
-npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json --pretty
+    code: `# Run the pinned CLI (global \`excel-mapping\` or \`./node_modules/.bin/excel-mapping\`)
+excel-mapping extract ./invoice.xlsx ./mappings/invoice.mapping.json --strict
 
-# Pipe clean raw-typed JSON directly into jq or your downstream service
-npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json \\
-  --raw --strict > extracted.json`,
+# Emit raw numbers/Dates and validate configs in CI
+excel-mapping extract ./invoice.xlsx ./mappings/invoice.mapping.json --raw --strict
+excel-mapping validate ./mappings/invoice.mapping.json`,
   },
 };
 
 const TOKEN_REGEX =
-  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|\b(?:import|from|type|const|await|if|return|true|false|npx)\b)/gm;
+  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|\b(?:import|from|type|const|await|if|return|as|true|false|npx)\b)/gm;
 
 function renderHighlightedCode(code: string): React.ReactNode {
   return code.split("\n").map((line, lineIdx) => {

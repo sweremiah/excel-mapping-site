@@ -21,7 +21,7 @@ const INSTALL_COMMANDS: Record<PackageManager, string> = {
 const PM_LIST: readonly PackageManager[] = ["npm", "pnpm", "yarn", "bun"];
 
 const TOKEN_REGEX =
-  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:import|from|with|type|const|let|var|await|async|try|catch|if|return|throw|new|as|true|false|npx|def|package|func|using|public|class|echo|print)\b)/gm;
+  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:import|from|with|type|const|let|var|await|async|try|catch|if|return|throw|new|as|true|false|null|nil|defer|npx|def|package|func|using|public|class|echo|print)\b)/gm;
 
 function renderHighlightedCode(code: string): React.ReactNode {
   const lines = code.split("\n");
@@ -239,50 +239,60 @@ const PRIMARY_SNIPPETS: Record<Exclude<RuntimeTab, "other">, UsageSnippet> = {
   node: {
     filename: "extract.ts",
     entryBadge: `${PKG}/node`,
-    note: "Reads a file directly from disk and enforces maxFileBytes via fs.stat() before buffering.",
-    code: `import { extractFromPath, type MappingConfig } from "${PKG}/node";
-import rawConfig from "./invoice.mapping.json" with { type: "json" };
+    note: "Reads from disk and enforces maxFileBytes via fs.stat() before buffering. Load your *.mapping.json once at startup in production.",
+    code: `import { readFile } from "node:fs/promises";
+import { extractFromPath, type MappingConfig } from "${PKG}/node";
 
-const config = rawConfig as MappingConfig;
+const config = JSON.parse(
+  await readFile("./mappings/invoice.mapping.json", "utf8"),
+) as MappingConfig;
 
 const result = await extractFromPath("./uploads/invoice.xlsx", config, {
   valueMode: "formatted", // or "raw" for native numbers & Dates
-  strict: false,          // set true to throw on drift warnings
+  strict: true,           // throw StrictModeError on header/layout drift
+  limits: {
+    maxFileBytes: 10 * 1024 * 1024,
+    maxRows: 50_000,
+    maxCells: 500_000,
+  },
 });
 
-console.log(result.fields);
-// { invoice_no: "INV-2048", line_items: [{ Item: "Sensor Pack", Qty: "12" }] }
-console.log(result.warnings); // []`,
+return result.fields;`,
   },
   browser: {
     filename: "upload-handler.ts",
     entryBadge: PKG,
     note: "Zero Node dependencies — accepts ArrayBuffer or Uint8Array directly from a File input.",
     code: `import { extract, type MappingConfig } from "${PKG}";
-import rawConfig from "./invoice.mapping.json" with { type: "json" };
+import rawConfig from "./invoice.mapping.json";
 
 const config = rawConfig as MappingConfig;
 
 export async function handleFileUpload(file: File) {
   const bytes = await file.arrayBuffer();
-  const result = await extract(bytes, config, { valueMode: "formatted" });
+  const result = await extract(bytes, config, {
+    valueMode: "formatted",
+    limits: { maxFileBytes: 10 * 1024 * 1024 },
+  });
 
-  console.log(result.fields);
-  return result;
+  if (result.warnings.length > 0) {
+    console.warn("Layout drift warnings:", result.warnings);
+  }
+  return result.fields;
 }`,
   },
   cli: {
     filename: "terminal",
     entryBadge: "CLI (Node ≥ 20)",
-    note: "Outputs structured JSON to stdout. Exits 0 on success or 1 on error / strict-mode warning.",
-    code: `# Extract a workbook using your exported mapping config
-npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json --pretty
+    note: "Takes a workbook path and a saved *.mapping.json file path. Enforces default safety limits (25 MiB / 100k rows / 1M cells) and exits 0 on success or 1 on error.",
+    code: `# Production: run the pinned CLI (global \`excel-mapping\` or \`./node_modules/.bin/excel-mapping\`)
+excel-mapping extract ./invoice.xlsx ./mappings/invoice.mapping.json --strict
 
-# Override sheet, emit raw numbers/Dates, and fail on drift warnings
-npx -y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json --sheet "Invoice" --raw --strict
+# Override sheet, emit raw numbers/Dates, or pretty-print JSON
+excel-mapping extract ./invoice.xlsx ./mappings/invoice.mapping.json --sheet "Invoice" --raw --pretty
 
-# Validate a mapping config file
-npx -y ${PKG} validate ./invoice.mapping.json`,
+# Validate mapping configs in CI before deploying
+excel-mapping validate ./mappings/invoice.mapping.json`,
   },
 };
 
@@ -290,95 +300,137 @@ const OTHER_LANG_SNIPPETS: Record<OtherLang, UsageSnippet> = {
   python: {
     filename: "extract.py",
     entryBadge: "CLI via subprocess (Node ≥ 20)",
-    note: "No npm project required — invoke the CLI via subprocess and parse stdout with json.loads().",
+    note: "Calls the installed excel-mapping CLI with a timeout and checks exit status. For a local npm install, pass ./node_modules/.bin/excel-mapping.",
     code: `import json
 import subprocess
 
 proc = subprocess.run(
-    ["npx", "-y", "${PKG}", "extract", "./invoice.xlsx", "./invoice.mapping.json"],
+    ["excel-mapping", "extract", "./invoice.xlsx", "./mappings/invoice.mapping.json", "--strict"],
     capture_output=True,
     text=True,
-    check=True,
+    timeout=30,
 )
+if proc.returncode != 0:
+    raise RuntimeError(f"Extraction failed: {proc.stderr.strip() or proc.stdout.strip()}")
 
 result = json.loads(proc.stdout)
-print(result["fields"])`,
+fields = result["fields"]`,
   },
   go: {
-    filename: "main.go",
+    filename: "extract.go",
     entryBadge: "CLI via os/exec (Node ≥ 20)",
-    note: "Run npx with os/exec and unmarshal stdout directly into a struct or map.",
+    note: "Runs the installed excel-mapping CLI with a context timeout, captures stderr on failure, and unmarshals JSON stdout.",
     code: `package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"time"
 )
 
-func main() {
-	cmd := exec.Command("npx", "-y", "${PKG}", "extract", "./invoice.xlsx", "./invoice.mapping.json")
+func extractExcel(filePath, configPath string) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "excel-mapping", "extract", filePath, configPath, "--strict")
+	cmd.Stderr = &stderr
+
 	out, err := cmd.Output()
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("extraction failed: %s", stderr.String())
 	}
 
 	var result map[string]any
 	if err := json.Unmarshal(out, &result); err != nil {
-		panic(err)
+		return nil, err
 	}
-	fmt.Println(result["fields"])
+	return result, nil
 }`,
   },
   java: {
     filename: "ExtractExcel.java",
     entryBadge: "CLI via ProcessBuilder (Node ≥ 20)",
-    note: "Execute the CLI via ProcessBuilder and parse the returned JSON string with Jackson or Gson.",
+    note: "Runs the installed excel-mapping CLI with a timeout and captures stderr on non-zero exit.",
     code: `import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 
 Process process = new ProcessBuilder(
-    "npx", "-y", "${PKG}", "extract", "./invoice.xlsx", "./invoice.mapping.json"
+    "excel-mapping", "extract", "./invoice.xlsx", "./mappings/invoice.mapping.json", "--strict"
 ).start();
 
 String json = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-if (process.waitFor() != 0) {
-    throw new RuntimeException("Extraction failed");
+if (!process.waitFor(30, TimeUnit.SECONDS)) {
+    process.destroyForcibly();
+    throw new RuntimeException("Extraction timed out");
+}
+if (process.exitValue() != 0) {
+    String err = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+    throw new RuntimeException("Extraction failed: " + err.trim());
 }`,
   },
   csharp: {
     filename: "Extract.cs",
     entryBadge: "CLI via Process (Node ≥ 20)",
-    note: "Run npx via System.Diagnostics.Process and parse stdout with System.Text.Json.",
+    note: "Reads stdout and stderr concurrently to avoid pipe deadlocks, enforces a timeout, and checks ExitCode.",
     code: `using System.Diagnostics;
 using System.Text.Json;
 
-var psi = new ProcessStartInfo("npx", "-y ${PKG} extract ./invoice.xlsx ./invoice.mapping.json")
+var psi = new ProcessStartInfo("excel-mapping", "extract ./invoice.xlsx ./mappings/invoice.mapping.json --strict")
 {
     RedirectStandardOutput = true,
+    RedirectStandardError = true,
     UseShellExecute = false
 };
 
 using var proc = Process.Start(psi)!;
-string json = await proc.StandardOutput.ReadToEndAsync();
-await proc.WaitForExitAsync();
+var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+var stderrTask = proc.StandardError.ReadToEndAsync();
 
-using var doc = JsonDocument.Parse(json);
-Console.WriteLine(doc.RootElement.GetProperty("fields"));`,
+using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await proc.WaitForExitAsync(cts.Token);
+
+if (proc.ExitCode != 0)
+    throw new Exception($"Extraction failed: {(await stderrTask).Trim()}");
+
+using var doc = JsonDocument.Parse(await stdoutTask);
+var fields = doc.RootElement.GetProperty("fields");`,
   },
   php: {
     filename: "extract.php",
-    entryBadge: "CLI via shell_exec (Node ≥ 20)",
-    note: "Escape file arguments with escapeshellarg() and decode stdout with json_decode().",
+    entryBadge: "CLI via Process / proc_open (Node ≥ 20)",
+    note: "Pass a saved *.mapping.json path and pin the package locally or in your container. In Laravel, use Symfony Process (with setTimeout) or Process::timeout(30)->run([...]).",
     code: `<?php
-$cmd = sprintf(
-    'npx -y ${PKG} extract %s %s',
-    escapeshellarg('./invoice.xlsx'),
-    escapeshellarg('./invoice.mapping.json')
-);
+// Global install: ['excel-mapping', 'extract', $excelPath, $configPath, '--strict']
+// Local npm install (e.g. Laravel):
+$cmd = [
+    'node',
+    base_path('node_modules/${PKG}/dist/cli.js'),
+    'extract',
+    $excelPath,
+    resource_path('mappings/invoice.mapping.json'),
+    '--strict',
+];
 
-$output = shell_exec($cmd);
-$result = json_decode($output ?? '', true, 512, JSON_THROW_ON_ERROR);
-print_r($result['fields']);`,
+$proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+if ($proc === false) {
+    throw new RuntimeException('Failed to start excel-mapping process.');
+}
+
+$stdout = stream_get_contents($pipes[1]);
+$stderr = stream_get_contents($pipes[2]);
+fclose($pipes[1]);
+fclose($pipes[2]);
+
+if (proc_close($proc) !== 0) {
+    throw new RuntimeException('Extraction failed: ' . trim($stderr ?: $stdout));
+}
+
+$result = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
+$fields = $result['fields'];`,
   },
 };
 

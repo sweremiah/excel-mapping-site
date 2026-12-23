@@ -122,8 +122,9 @@ export default async function DocsPage() {
             Documentation
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-            Run exported <InlineCode>*.mapping.json</InlineCode> configs with{" "}
-            <InlineCode>{PKG}</InlineCode> in Node.js, browsers, or via CLI.
+            Retrieving data with <InlineCode>{PKG}</InlineCode> requires your own{" "}
+            <InlineCode>*.mapping.json</InlineCode> config—build it visually in Excel Map Studio (or
+            write it by hand), then run it in Node.js, browsers, or via CLI.
           </p>
         </div>
       </div>
@@ -139,15 +140,16 @@ export default async function DocsPage() {
               <div className="flex items-center gap-3">
                 <StepNumber num="01" />
                 <h2 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
-                  Export a Mapping Config
+                  Create &amp; Export Your Mapping Config
                 </h2>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                Open a sample <InlineCode>.xlsx</InlineCode>, <InlineCode>.xls</InlineCode>,{" "}
-                <InlineCode>.ods</InlineCode>, or <InlineCode>.csv</InlineCode> file in Excel Map
-                Studio, click or drag the headers you want to extract, verify the live JSON preview,
-                and download your validated <InlineCode>*.mapping.json</InlineCode>. Everything runs
-                locally in your browser.
+                To extract data from a spreadsheet, you first define a mapping config describing
+                where your fields and tables live. Open a sample <InlineCode>.xlsx</InlineCode>,{" "}
+                <InlineCode>.xls</InlineCode>, <InlineCode>.ods</InlineCode>, or{" "}
+                <InlineCode>.csv</InlineCode> file in Excel Map Studio, click or drag the headers
+                you want to extract, verify the live JSON preview, and download your validated{" "}
+                <InlineCode>*.mapping.json</InlineCode>. Everything runs locally in your browser.
               </p>
               <div className="mt-4">
                 <Link
@@ -170,8 +172,14 @@ export default async function DocsPage() {
               </div>
               <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 Works in <strong className="font-semibold text-slate-800">Node.js 20+</strong>,
-                browsers, Bun, and Deno. Using Python, Go, Java, C#, or PHP? Skip install and call
-                the CLI directly with <InlineCode>npx</InlineCode> in Step 3.
+                browsers, Bun, and Deno. For{" "}
+                <strong className="font-semibold text-slate-800">
+                  Python, Go, Java, C#, or PHP
+                </strong>{" "}
+                in production, pin the package in your project (<InlineCode>package.json</InlineCode>
+                ) or container image (<InlineCode>npm install -g {PKG}</InlineCode>) so the{" "}
+                <InlineCode>excel-mapping</InlineCode> CLI runs offline with zero{" "}
+                <InlineCode>npx</InlineCode> startup overhead.
               </p>
 
               <div className="mt-4">
@@ -194,6 +202,44 @@ export default async function DocsPage() {
 
               <div className="mt-5">
                 <DocsUsageTabs />
+              </div>
+
+              {/* Production Checklist */}
+              <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                <h3 className="text-xs font-semibold tracking-wide text-slate-900 uppercase">
+                  Production checklist
+                </h3>
+                <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-600">
+                  <li>
+                    <strong className="font-semibold text-slate-800">Pin the package:</strong>{" "}
+                    Avoid <InlineCode>npx -y</InlineCode> on live request paths. Install locally in{" "}
+                    <InlineCode>node_modules</InlineCode> or bake a pinned version into your
+                    server/Docker image.
+                  </li>
+                  <li>
+                    <strong className="font-semibold text-slate-800">
+                      Commit <InlineCode>*.mapping.json</InlineCode> files:
+                    </strong>{" "}
+                    Store exported configs in your repo (e.g.{" "}
+                    <InlineCode>resources/mappings/</InlineCode>) instead of rewriting them in
+                    application code, and run <InlineCode>excel-mapping validate</InlineCode> in CI.
+                  </li>
+                  <li>
+                    <strong className="font-semibold text-slate-800">Catch layout drift:</strong>{" "}
+                    Enable <InlineCode>strict: true</InlineCode> / <InlineCode>--strict</InlineCode>{" "}
+                    to fail fast when vendor headers change, or alert on{" "}
+                    <InlineCode>result.warnings</InlineCode>.
+                  </li>
+                  <li>
+                    <strong className="font-semibold text-slate-800">
+                      Bound untrusted uploads:
+                    </strong>{" "}
+                    Set subprocess timeouts when calling the CLI, and tighten{" "}
+                    <InlineCode>limits</InlineCode> (<InlineCode>maxFileBytes</InlineCode>,{" "}
+                    <InlineCode>maxRows</InlineCode>, <InlineCode>maxCells</InlineCode>) to match
+                    your upload policy.
+                  </li>
+                </ul>
               </div>
             </section>
 

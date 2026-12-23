@@ -9,12 +9,11 @@ import {
   type MappingConfig,
   type MappingRule,
 } from "excel-mapping";
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy, FileSpreadsheet, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Copy, FileSpreadsheet, Sparkles } from "lucide-react";
 import { getRuleColor } from "@/lib/colors";
 import { useClipboard } from "@/lib/useClipboard";
 
 type PreviewMode = "raw" | "mapped";
-type MappedTab = "extracted" | "config";
 
 const COL_LETTERS = ["A", "B", "C", "D"] as const;
 
@@ -125,8 +124,7 @@ function renderRawBrokenJson(text: string): React.ReactNode {
 }
 
 export function InteractiveHeroSheet() {
-  const [mode, setMode] = useState<PreviewMode>("raw");
-  const [mappedTab, setMappedTab] = useState<MappedTab>("extracted");
+  const [mode, setMode] = useState<PreviewMode>("mapped");
   const [focusedRuleKey, setFocusedRuleKey] = useState<string | null>(null);
   const { copied, copy } = useClipboard();
 
@@ -205,18 +203,11 @@ export function InteractiveHeroSheet() {
     return JSON.stringify(res.fields, null, 2);
   }, [grid, config]);
 
-  const configJson = useMemo(() => JSON.stringify(config, null, 2), [config]);
-
-  const activeJsonText =
-    mode === "raw"
-      ? RAW_SHEET_TO_JSON
-      : mappedTab === "extracted"
-        ? extractedJson
-        : configJson;
+  const activeJsonText = mode === "raw" ? RAW_SHEET_TO_JSON : extractedJson;
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_-20px_rgba(15,23,42,0.18)]">
-      {/* Top Bar: Workbook Name + Pain vs. Relief Toggle */}
+    <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_-20px_rgba(15,23,42,0.16)]">
+      {/* Top Bar: Workbook Name + Neutral Mapped-First Comparison Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent-600" aria-hidden="true" />
@@ -230,6 +221,23 @@ export function InteractiveHeroSheet() {
           aria-label="Comparison mode"
           className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
         >
+          <button
+            id="hero-mode-mapped"
+            type="button"
+            role="tab"
+            aria-selected={mode === "mapped"}
+            aria-controls="hero-output-panel"
+            onClick={handleApplyMapped}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
+              mode === "mapped"
+                ? "bg-slate-900 text-white shadow-2xs"
+                : "text-slate-600 hover:text-slate-950"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Mapped output</span>
+          </button>
+
           <button
             id="hero-mode-raw"
             type="button"
@@ -247,24 +255,7 @@ export function InteractiveHeroSheet() {
             }`}
           >
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Raw sheet_to_json()</span>
-          </button>
-
-          <button
-            id="hero-mode-mapped"
-            type="button"
-            role="tab"
-            aria-selected={mode === "mapped"}
-            aria-controls="hero-output-panel"
-            onClick={handleApplyMapped}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
-              mode === "mapped"
-                ? "bg-accent-600 text-white shadow-2xs"
-                : "text-slate-600 hover:text-slate-950"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>With excel-mapping</span>
+            <span>Compare raw XLSX</span>
           </button>
         </div>
       </div>
@@ -314,7 +305,7 @@ export function InteractiveHeroSheet() {
                     className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors ${
                       isRaw
                         ? "bg-rose-50/70 font-semibold text-rose-900"
-                        : "bg-slate-50/50 text-slate-400"
+                        : "bg-slate-50/50 text-slate-500"
                     }`}
                   >
                     <span className="truncate">{String(rowValues[0])}</span>
@@ -404,7 +395,7 @@ export function InteractiveHeroSheet() {
                           : matchedData
                             ? "font-medium text-slate-800"
                             : mode === "mapped" && isSubtotalRow
-                              ? "text-slate-400 line-through decoration-slate-300"
+                              ? "text-slate-500 line-through decoration-slate-300"
                               : display
                                 ? "text-slate-700"
                                 : "text-slate-300"
@@ -442,11 +433,14 @@ export function InteractiveHeroSheet() {
                   <button
                     key={item.rule.key}
                     type="button"
+                    onClick={() =>
+                      setFocusedRuleKey((prev) => (prev === item.rule.key ? null : item.rule.key))
+                    }
                     onMouseEnter={() => setFocusedRuleKey(item.rule.key)}
                     onMouseLeave={() => setFocusedRuleKey(null)}
                     onFocus={() => setFocusedRuleKey(item.rule.key)}
                     onBlur={() => setFocusedRuleKey(null)}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 ${
                       isFocused
                         ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
                         : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
@@ -483,40 +477,15 @@ export function InteractiveHeroSheet() {
               XLSX.utils.sheet_to_json(sheet) — unusable keys
             </span>
           ) : (
-            <div className="flex items-center gap-1" role="tablist" aria-label="Mapped output view">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mappedTab === "extracted"}
-                onClick={() => setMappedTab("extracted")}
-                className={`rounded px-2 py-0.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                  mappedTab === "extracted"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Extracted JSON
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mappedTab === "config"}
-                onClick={() => setMappedTab("config")}
-                className={`rounded px-2 py-0.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                  mappedTab === "config"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                MappingConfig
-              </button>
-            </div>
+            <span className="font-semibold text-emerald-400">
+              Extracted JSON — excel-mapping
+            </span>
           )}
 
           <button
             type="button"
             onClick={() => copy(activeJsonText)}
-            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
             aria-label="Copy JSON output"
           >
             {copied ? (
@@ -533,31 +502,11 @@ export function InteractiveHeroSheet() {
           </button>
         </div>
 
-        <div className="relative">
-          <pre
-            className={`h-64 w-full overflow-auto p-4 text-[11px] leading-relaxed ${
-              mode === "raw" ? "pb-14" : ""
-            }`}
-          >
-            <code>
-              {mode === "raw" ? renderRawBrokenJson(RAW_SHEET_TO_JSON) : activeJsonText}
-            </code>
-          </pre>
-
-          {mode === "raw" && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent px-3.5 pt-8 pb-3">
-              <button
-                type="button"
-                onClick={handleApplyMapped}
-                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 font-sans text-xs font-semibold text-white shadow-lg ring-1 ring-emerald-400/35 transition hover:bg-accent-500 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Apply excel-mapping</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </div>
+        <pre className="h-48 w-full overflow-auto p-4 text-[11px] leading-relaxed">
+          <code>
+            {mode === "raw" ? renderRawBrokenJson(RAW_SHEET_TO_JSON) : activeJsonText}
+          </code>
+        </pre>
       </div>
     </div>
   );

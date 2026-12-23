@@ -7,6 +7,7 @@ import { RuleForm } from "./RuleForm";
 
 interface RulesSidebarProps {
   readonly grid: Grid | null;
+  readonly allRules: readonly MappingRule[];
   readonly draftRule: MappingRule | null;
   readonly isEditingExisting: boolean;
   readonly canCommitDraft: boolean;
@@ -20,6 +21,7 @@ interface RulesSidebarProps {
 
 export function RulesSidebar({
   grid,
+  allRules,
   draftRule,
   isEditingExisting,
   canCommitDraft,
@@ -64,7 +66,7 @@ export function RulesSidebar({
         <div className="min-h-0 flex-1 overflow-y-auto">
           {draftRule ? (
             <div data-keep-selection="true">
-              <RuleForm rule={draftRule} grid={grid} onChange={onUpdateDraft} />
+              <RuleForm rule={draftRule} allRules={allRules} grid={grid} onChange={onUpdateDraft} />
 
               {draftIssues.length > 0 && (
                 <div

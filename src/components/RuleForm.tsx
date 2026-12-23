@@ -32,16 +32,32 @@ import { EditColumnsModal } from "./EditColumnsModal";
 
 interface RuleFormProps {
   readonly rule: MappingRule;
+  readonly allRules: readonly MappingRule[];
   readonly grid: Grid | null;
   readonly onChange: (next: MappingRule) => void;
 }
 
-export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
+export function RuleForm({ rule, allRules, grid, onChange }: RuleFormProps) {
   const [columnsModalOpen, setColumnsModalOpen] = useState(false);
 
   const isSingleSearchMode =
     rule.occurrence === "single" && (rule.rangeType === "top" || rule.rangeType === "bottom");
   const isSingleExactMode = rule.occurrence === "single" && rule.rangeType === "exact";
+  const isContinuous = rule.occurrence === "continuous";
+  const hasHeader = rule.hasHeader ?? true;
+  const isConnected = isContinuous && !hasHeader && Boolean(rule.parentKey);
+
+  const availableParents = useMemo(
+    () =>
+      allRules.filter(
+        (r) =>
+          r.key !== rule.key &&
+          r.occurrence === "continuous" &&
+          (r.hasHeader ?? true) &&
+          !r.parentKey,
+      ),
+    [allRules, rule.key],
+  );
 
   const searchResolution = useMemo(() => {
     if (!isSingleSearchMode || !grid) return null;
@@ -56,7 +72,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
 
   const update = (patch: Partial<MappingRule>, shouldNormalize = true) => {
     const merged: MappingRule = { ...rule, ...patch };
-    onChange(shouldNormalize ? normalizeRule(merged) : merged);
+    onChange(shouldNormalize ? normalizeRule(merged, allRules) : merged);
   };
 
   const handleNormalizeKey = () => {
@@ -260,8 +276,82 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
           </div>
         )}
 
+        {/* Continuous Sub-Mode: Has Header & Optional Connect To Parent */}
+        {isContinuous && (
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+              <span>Has Header Row / Column</span>
+              <input
+                type="checkbox"
+                checked={hasHeader}
+                onChange={(e) => {
+                  const nextHasHeader = e.target.checked;
+                  const nextCols =
+                    grid && rule.header && rule.direction !== "above"
+                      ? extractHeaderColumns(grid, rule.header, rule.direction, {
+                          hasHeader: nextHasHeader,
+                        })
+                      : null;
+                  update({
+                    hasHeader: nextHasHeader ? undefined : false,
+                    parentKey: nextHasHeader ? undefined : rule.parentKey,
+                    primary: nextHasHeader ? rule.primary : undefined,
+                    columns: nextCols && nextCols.length > 0 ? nextCols : null,
+                  });
+                }}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-accent-600 accent-accent-600 focus:ring-accent-500"
+              />
+            </label>
+
+            {!hasHeader && (
+              <div className="space-y-1.5 border-t border-slate-200/70 pt-2">
+                <label
+                  htmlFor="rule-parent-select"
+                  className="block text-[11px] font-semibold text-slate-700"
+                >
+                  Connect To Parent Mapping (optional)
+                </label>
+                <select
+                  id="rule-parent-select"
+                  value={rule.parentKey ?? ""}
+                  onChange={(e) => {
+                    const nextParentKey = e.target.value || null;
+                    const parent = nextParentKey
+                      ? availableParents.find((p) => p.key === nextParentKey)
+                      : null;
+                    const nextDir =
+                      parent && parent.direction !== "above" ? parent.direction : rule.direction;
+                    const nextCols =
+                      grid && rule.header && nextDir !== "above"
+                        ? extractHeaderColumns(grid, rule.header, nextDir, { hasHeader: false })
+                        : rule.columns;
+                    update({
+                      parentKey: nextParentKey ?? undefined,
+                      columns: nextCols,
+                    });
+                  }}
+                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+                >
+                  <option value="">None (Standalone Headerless)</option>
+                  {availableParents.map((parent) => (
+                    <option key={parent.key} value={parent.key}>
+                      {parent.key}
+                    </option>
+                  ))}
+                </select>
+                {isConnected && (
+                  <p className="text-[10px] leading-snug text-sky-700">
+                    Inherits Direction, Stopping Rule &amp; Skip Blank from{" "}
+                    <code className="font-mono font-semibold">{rule.parentKey}</code>.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {!isSingleExactMode && (
-          <fieldset>
+          <fieldset disabled={isConnected} className={isConnected ? "opacity-60" : ""}>
             <legend className="mb-1 block font-semibold text-slate-700">Direction</legend>
             <div
               className={`grid gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 ${
@@ -352,7 +442,13 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 ? "Target Cell (A1)"
                 : rule.occurrence === "single"
                   ? "Header Cell (A1)"
-                  : "Header Range (A1)"}
+                  : isConnected
+                    ? rule.direction === "below"
+                      ? "Target Column(s) (A1)"
+                      : "Target Row(s) (A1)"
+                    : !hasHeader
+                      ? "Start Range (A1)"
+                      : "Header Range (A1)"}
             </label>
             <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700 ring-1 ring-accent-200">
               <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -419,7 +515,10 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
 
       {/* Continuous Stopping Strategy */}
       {rule.occurrence === "continuous" && (
-        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+        <fieldset
+          disabled={isConnected}
+          className={`space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 ${isConnected ? "opacity-60" : ""}`}
+        >
           <div>
             <label className="mb-1 block font-semibold text-slate-700" htmlFor="range-type-select">
               Stopping Rule
@@ -428,7 +527,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
               id="range-type-select"
               value={rule.rangeType ?? "untilBlank"}
               onChange={(e) => update({ rangeType: e.target.value as RangeType })}
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30"
+              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30 disabled:cursor-not-allowed disabled:bg-slate-100"
             >
               <option value="untilBlank">Until Blank</option>
               <option value="untilValue">Until Text</option>
@@ -483,7 +582,7 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 <input
                   id="rule-cell-range-end"
                   type="number"
-                  min={2}
+                  min={hasHeader ? 2 : 1}
                   step={1}
                   value={typeof rule.rangeValue === "number" ? rule.rangeValue : ""}
                   onChange={(e) => {
@@ -507,7 +606,21 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
               )}
             </div>
           )}
-        </div>
+
+          {rule.rangeType !== "untilBlank" && (
+            <label className="flex cursor-pointer items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[11px] font-medium text-slate-700">
+              <span>
+                {rule.direction === "below" ? "Skip blank rows" : "Skip blank columns"}
+              </span>
+              <input
+                type="checkbox"
+                checked={rule.skipBlank === true}
+                onChange={(e) => update({ skipBlank: e.target.checked ? true : undefined })}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-accent-600 accent-accent-600 focus:ring-accent-500"
+              />
+            </label>
+          )}
+        </fieldset>
       )}
 
       {/* Continuous Column Fields (Optional Alias Mapping) */}
@@ -529,7 +642,9 @@ export function RuleForm({ rule, grid, onChange }: RuleFormProps) {
                 disabled={!grid || rule.header === null || rule.direction === "above"}
                 onClick={() => {
                   if (grid && rule.header !== null && rule.direction !== "above") {
-                    const cols = extractHeaderColumns(grid, rule.header, rule.direction);
+                    const cols = extractHeaderColumns(grid, rule.header, rule.direction, {
+                      hasHeader,
+                    });
                     onChange({ ...rule, columns: cols });
                   }
                 }}

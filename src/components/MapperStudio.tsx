@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   extractFromGrid,
+  extractHeaderColumns,
   formatA1Ref,
   LimitExceededError,
   normalizeRange,
@@ -32,6 +33,7 @@ import {
   snapSelectionToHeader,
 } from "@/lib/ruleHelpers";
 import { createSampleWorkbooks } from "@/lib/samples";
+import { useClipboard } from "@/lib/useClipboard";
 import { useRulesHistory } from "@/lib/useRulesHistory";
 import { ConfigJsonModal } from "./ConfigJsonModal";
 import { EmptyWorkbookState } from "./EmptyWorkbookState";
@@ -41,7 +43,10 @@ import { MappedValuesCard } from "./MappedValuesCard";
 import { RulesSidebar } from "./RulesSidebar";
 import { SpreadsheetGrid, type RuleOverlay } from "./SpreadsheetGrid";
 import { SpreadsheetLoadingState } from "./SpreadsheetLoadingState";
-import { TopBar } from "./TopBar";
+import { STUDIO_TOUR_STEPS, StudioTour } from "./StudioTour";
+import { TestEnvironmentPanel } from "./TestEnvironmentPanel";
+import { TOUR_SEEN_STORAGE_KEY } from "./LandingTourPrompt";
+import { TopBar, type StudioMode } from "./TopBar";
 
 const STUDIO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const MIN_LOADING_MS = 550;
@@ -88,9 +93,14 @@ export function MapperStudio() {
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [studioMode, setStudioMode] = useState<StudioMode>("design");
   const [draftRule, setDraftRule] = useState<MappingRule | null>(null);
   const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null);
   const [previewedRuleIndex, setPreviewedRuleIndex] = useState<number | null>(null);
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
+  const [tourLoadedSample, setTourLoadedSample] = useState(false);
+  const { copy } = useClipboard();
 
   const applySheetSelector = useCallback(
     (selector: string | number | null | undefined, availableSheets: readonly string[]) => {
@@ -117,7 +127,7 @@ export function MapperStudio() {
   // Keyboard shortcuts: Escape deselects rule, Ctrl/Cmd+Z undoes, Ctrl+Y / Cmd+Shift+Z redoes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (importModalOpen || configModalOpen) return;
+      if (importModalOpen || configModalOpen || isTourOpen || studioMode === "test") return;
 
       const target = e.target as HTMLElement | null;
       const isEditingInput =
@@ -152,7 +162,15 @@ export function MapperStudio() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo, setSelectedRuleIndex, importModalOpen, configModalOpen]);
+  }, [
+    handleUndo,
+    handleRedo,
+    setSelectedRuleIndex,
+    importModalOpen,
+    configModalOpen,
+    isTourOpen,
+    studioMode,
+  ]);
 
   // Active Grid from workbook (null until a sheet is uploaded or a sample is selected)
   const grid = useMemo(() => {
@@ -375,6 +393,94 @@ export function MapperStudio() {
     [sheetNameInput],
   );
 
+  // Load a sample immediately (used when launching the interactive tour on an empty Studio)
+  const loadSampleImmediately = useCallback(
+    (sampleId: string) => {
+      const found = samples.find((s) => s.id === sampleId);
+      if (!found) return;
+      loadSeqRef.current += 1;
+      setUploadError(null);
+      setIsLoadingWorkbook(false);
+      setLoadingFileName(null);
+      setWorkbook(found.workbook);
+      setFileName(found.fileName);
+      const firstSheet = found.workbook.sheets[0]!;
+      setActiveSheet(firstSheet);
+      setSheetNameInput(firstSheet);
+      setPendingSelection(null);
+      setDraftRule(null);
+      setEditingRuleIndex(null);
+      setPreviewedRuleIndex(null);
+      replaceAllRules([...found.starterConfig.mappings], null);
+    },
+    [samples, replaceAllRules],
+  );
+
+  const handleStartTour = useCallback(() => {
+    setStudioMode("design");
+    setMappingSidebarOpen(true);
+    setInspectorOpen(true);
+    setImportModalOpen(false);
+    setConfigModalOpen(false);
+    if (!workbook) {
+      loadSampleImmediately(samples[0]!.id);
+      setTourLoadedSample(true);
+    } else {
+      setTourLoadedSample(false);
+    }
+    try {
+      window.localStorage.setItem(TOUR_SEEN_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage access failures
+    }
+    setTourStepIndex(0);
+    setIsTourOpen(true);
+  }, [workbook, loadSampleImmediately, samples]);
+
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    setTourStepIndex(0);
+    setTourLoadedSample(false);
+  }, []);
+
+  const handleFinishTourAndReset = useCallback(() => {
+    setIsTourOpen(false);
+    setTourStepIndex(0);
+    setTourLoadedSample(false);
+    setWorkbook(null);
+    setFileName(null);
+    setActiveSheet("");
+    setSheetNameInput("");
+    setPendingSelection(null);
+    setDraftRule(null);
+    setEditingRuleIndex(null);
+    setPreviewedRuleIndex(null);
+    replaceAllRules([], null);
+  }, [replaceAllRules]);
+
+  // Launch tour automatically when navigated to /studio?tour=1 from the landing page
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tour") === "1") {
+      params.delete("tour");
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+      handleStartTour();
+    }
+    // Only check on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-open the first rule's live preview when the tour highlights "Mapped Values & Live Preview"
+  useEffect(() => {
+    if (!isTourOpen) return;
+    const step = STUDIO_TOUR_STEPS[tourStepIndex];
+    if (step?.id === "mapped-values" && rules.length > 0 && previewedRuleIndex === null) {
+      setPreviewedRuleIndex(0);
+    }
+  }, [isTourOpen, tourStepIndex, rules.length, previewedRuleIndex]);
+
   // Load a built-in sample
   const handleSelectSample = useCallback(
     (sampleId: string) => {
@@ -477,7 +583,11 @@ export function MapperStudio() {
         ...target,
         header: target.header ? { ...target.header } : null,
         columns: target.columns
-          ? target.columns.map((c) => ({ key: c.key, labels: [...c.labels] }))
+          ? target.columns.map((c) => ({
+              key: c.key,
+              labels: [...c.labels],
+              ...(c.position !== undefined ? { position: c.position } : {}),
+            }))
           : target.columns,
         expectedHeaderText: target.expectedHeaderText ? [...target.expectedHeaderText] : null,
       });
@@ -490,17 +600,48 @@ export function MapperStudio() {
 
   const handleCommitDraft = useCallback(() => {
     if (!draftRule || !canCommitDraft) return;
+    let finalRule: MappingRule = draftRule;
+    if (
+      finalRule.occurrence === "continuous" &&
+      (!finalRule.columns || finalRule.columns.length === 0) &&
+      grid &&
+      finalRule.header &&
+      finalRule.direction !== "above"
+    ) {
+      const autoCols = extractHeaderColumns(grid, finalRule.header, finalRule.direction, {
+        hasHeader: finalRule.hasHeader ?? true,
+      });
+      if (autoCols.length > 0) {
+        finalRule = { ...finalRule, columns: autoCols };
+      }
+    }
+
     if (editingRuleIndex !== null && editingRuleIndex < rules.length) {
-      const nextRules = rules.map((r, idx) => (idx === editingRuleIndex ? draftRule : r));
+      const previous = rules[editingRuleIndex];
+      const nextRules = rules.map((r, idx) => {
+        if (idx === editingRuleIndex) return finalRule;
+        // Propagate inherited settings (and renamed key) from edited parent to connected children
+        if (previous && r.parentKey === previous.key) {
+          return {
+            ...r,
+            parentKey: finalRule.key,
+            direction: finalRule.direction,
+            rangeType: finalRule.rangeType,
+            rangeValue: finalRule.rangeValue,
+            skipBlank: finalRule.skipBlank,
+          };
+        }
+        return r;
+      });
       commitRulesChange(nextRules, null);
-      toast.success(`Saved changes to "${draftRule.key}"`);
+      toast.success(`Saved changes to "${finalRule.key}"`);
     } else {
-      commitRulesChange([...rules, draftRule], null);
-      toast.success(`Added "${draftRule.key}"`);
+      commitRulesChange([...rules, finalRule], null);
+      toast.success(`Added "${finalRule.key}"`);
     }
     setDraftRule(null);
     setEditingRuleIndex(null);
-  }, [draftRule, canCommitDraft, editingRuleIndex, rules, commitRulesChange]);
+  }, [draftRule, canCommitDraft, editingRuleIndex, rules, grid, commitRulesChange]);
 
   const handleCancelDraft = useCallback(() => {
     setDraftRule(null);
@@ -513,38 +654,73 @@ export function MapperStudio() {
     (index: number) => {
       const target = rules[index];
       if (!target) return;
-      const copy: MappingRule = {
+      const copyRule: MappingRule = {
         ...target,
         key: makeUniqueKey(target.key, rules.map((r) => r.key)),
+        primary: undefined,
         header: target.header ? { ...target.header } : null,
         columns: target.columns
-          ? target.columns.map((c) => ({ key: c.key, labels: [...c.labels] }))
+          ? target.columns.map((c) => ({
+              key: c.key,
+              labels: [...c.labels],
+              ...(c.position !== undefined ? { position: c.position } : {}),
+            }))
           : target.columns,
         expectedHeaderText: target.expectedHeaderText ? [...target.expectedHeaderText] : null,
       };
-      commitRulesChange([...rules, copy], null);
+      commitRulesChange([...rules, copyRule], null);
     },
     [rules, commitRulesChange],
   );
 
+  const handleTogglePrimary = useCallback(
+    (index: number) => {
+      const target = rules[index];
+      if (!target) return;
+      const nextPrimary = !target.primary;
+      const nextRules = rules.map((r, idx) =>
+        idx === index
+          ? { ...r, primary: nextPrimary ? true : undefined }
+          : { ...r, primary: undefined },
+      );
+      commitRulesChange(nextRules, null);
+      toast.success(
+        nextPrimary
+          ? `Set "${target.key}" as Primary Key validator`
+          : `Cleared Primary Key validator`,
+      );
+    },
+    [rules, commitRulesChange],
+  );
+
+  const handleCopyRowCode = useCallback(
+    (index: number) => {
+      const target = rules[index];
+      if (!target) return;
+      const snippet = `const result = await extract(fileBytes, config, { mappingKey: "${target.key}" });`;
+      void copy(snippet).then((ok) => {
+        if (ok) {
+          toast.success(`Copied code snippet for "${target.key}"`);
+        } else {
+          toast.error("Failed to copy code snippet");
+        }
+      });
+    },
+    [rules, copy],
+  );
+
   const handleDeleteRule = useCallback(
     (index: number) => {
-      const nextRules = rules.filter((_, idx) => idx !== index);
-      if (editingRuleIndex !== null) {
-        if (editingRuleIndex === index) {
-          setDraftRule(null);
-          setEditingRuleIndex(null);
-        } else if (editingRuleIndex > index) {
-          setEditingRuleIndex(editingRuleIndex - 1);
-        }
-      }
-      setPreviewedRuleIndex((prev) => {
-        if (prev === null || prev === index) return null;
-        return prev > index ? prev - 1 : prev;
-      });
+      const target = rules[index];
+      const nextRules = rules.filter(
+        (r, idx) => idx !== index && (!target || r.parentKey !== target.key),
+      );
+      setDraftRule(null);
+      setEditingRuleIndex(null);
+      setPreviewedRuleIndex(null);
       commitRulesChange(nextRules, null);
     },
-    [rules, editingRuleIndex, commitRulesChange],
+    [rules, commitRulesChange],
   );
 
   const handleFocusRuleByKey = useCallback(
@@ -608,7 +784,7 @@ export function MapperStudio() {
   // Clicking outside spreadsheet cells clears only passive cell selection (never discards an active form draft)
   const handleWorkspaceMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (importModalOpen || configModalOpen) return;
+      if (importModalOpen || configModalOpen || studioMode === "test") return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
       if (
@@ -622,7 +798,7 @@ export function MapperStudio() {
         setPendingSelection(null);
       }
     },
-    [importModalOpen, configModalOpen, pendingSelection],
+    [importModalOpen, configModalOpen, studioMode, pendingSelection],
   );
 
   const showWorkspacePanels = workbook !== null && !isLoadingWorkbook;
@@ -647,9 +823,12 @@ export function MapperStudio() {
       <TopBar
         fileName={fileName}
         hasRules={rules.length > 0}
+        mode={studioMode}
+        onChangeMode={setStudioMode}
         onUploadFile={(f) => void handleUploadFile(f)}
         onOpenImportModal={() => setImportModalOpen(true)}
         onResetRules={handleResetRules}
+        onStartTour={handleStartTour}
       />
 
       {uploadError && (
@@ -668,13 +847,24 @@ export function MapperStudio() {
         </div>
       )}
 
-      {/* Single-Viewport Studio Workspace: Left (Mapping) · Center (Excel) · Right (Live Preview & JSON when loaded) */}
+      {/* Single-Viewport Studio Workspace: Design Mode OR Full-View Test Environment */}
       <main className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
+        {studioMode === "test" ? (
+          <TestEnvironmentPanel
+            studioWorkbook={workbook}
+            studioFileName={fileName}
+            studioActiveSheet={activeSheet}
+            studioConfig={config}
+            studioSettings={settings}
+          />
+        ) : (
+          <>
         {/* Left Side: Mapping Section (hidden until a spreadsheet is loaded) */}
         <AnimatePresence initial={false}>
           {showWorkspacePanels && mappingSidebarOpen && (
             <motion.div
               key="mapping-sidebar"
+              data-tour="mapping-sidebar"
               initial={{ opacity: 0, x: -24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
@@ -683,6 +873,7 @@ export function MapperStudio() {
             >
               <RulesSidebar
                 grid={grid}
+                allRules={rules}
                 draftRule={draftRule}
                 isEditingExisting={editingRuleIndex !== null}
                 canCommitDraft={canCommitDraft}
@@ -698,7 +889,7 @@ export function MapperStudio() {
         </AnimatePresence>
 
         {/* Center: Excel Section (loading state while parsing, empty state before upload) */}
-        <section className="min-w-0 flex-1">
+        <section data-tour="studio-grid" className="min-w-0 flex-1">
           {isLoadingWorkbook ? (
             <SpreadsheetLoadingState fileName={loadingFileName} />
           ) : grid ? (
@@ -843,6 +1034,8 @@ export function MapperStudio() {
                 }
               }}
               onHoverRule={setHoveredRuleIndex}
+              onTogglePrimary={handleTogglePrimary}
+              onCopyRowCode={handleCopyRowCode}
               onDuplicateRule={handleDuplicateRule}
               onDeleteRule={handleDeleteRule}
             />
@@ -850,6 +1043,7 @@ export function MapperStudio() {
             {/* Primary Download JSON CTA (disabled until >= 1 mapped value exists) */}
             <button
               type="button"
+              data-tour="download-json"
               disabled={rules.length === 0}
               onClick={() => setConfigModalOpen(true)}
               title={
@@ -871,7 +1065,9 @@ export function MapperStudio() {
             {previewedRuleIndex !== null && rules[previewedRuleIndex] && (
               <InspectorPanel
                 ruleIndex={previewedRuleIndex}
-                ruleKey={rules[previewedRuleIndex]!.key}
+                ruleKey={
+                  rules[previewedRuleIndex]!.parentKey ?? rules[previewedRuleIndex]!.key
+                }
                 extractResult={extractResult}
                 extractError={extractError}
                 settings={settings}
@@ -883,6 +1079,8 @@ export function MapperStudio() {
             </motion.aside>
           )}
         </AnimatePresence>
+          </>
+        )}
       </main>
 
       {/* Drag-and-Drop Overlay */}
@@ -909,6 +1107,16 @@ export function MapperStudio() {
         validationIssues={validation.ok ? [] : validation.errors}
         onExportJson={handleDownloadConfig}
         onClose={() => setConfigModalOpen(false)}
+      />
+
+      <StudioTour
+        isOpen={isTourOpen}
+        isLoading={isLoadingWorkbook}
+        stepIndex={tourStepIndex}
+        canResetSample={tourLoadedSample}
+        onChangeStep={setTourStepIndex}
+        onClose={handleCloseTour}
+        onFinishAndReset={handleFinishTourAndReset}
       />
     </div>
     </MotionConfig>
